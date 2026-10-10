@@ -37,10 +37,10 @@
 // And one the poses themselves cost an item to learn: **look at what a pose frames.** The
 // original six were chosen for coverage on paper and never eyeballed; four of them stood
 // inside the pillar at the arena origin and photographed its interior face. `--save-poses`
-// writes all six on a pass, and that review is now part of changing one.
+// writes every pose on a pass, and that review is now part of changing one.
 //
 // PNGs are written on failure only: the number says something changed, the picture says
-// what. On a pass they would be six identical frames of an empty arena.
+// what. On a pass they would be identical frames of the baseline's picture.
 
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
@@ -497,7 +497,7 @@ export default async function ab(ctx) {
     ctx.check(`ab: baseline ${ref} runs in the mode its source advertised`, canPin === pinned,
               `source says ${pinned ? 'pinnable' : 'unpinnable'}, the loaded page says ${canPin ? 'pinnable' : 'unpinnable'}`);
     // Not --save-poses: the poses are reviewed on the build under test, and one set of
-    // six files with unambiguous names beats two sets that overwrite each other.
+    // files with unambiguous names beats two sets that overwrite each other.
     const b = await capture(ctx, { pin: pinned, url: baselineServer.url, label: `baseline ${ref}` });
 
     // --- the diff ------------------------------------------------------

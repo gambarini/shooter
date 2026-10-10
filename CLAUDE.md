@@ -176,6 +176,10 @@ fan-outs. `.claude/skills/roadmap-item/SKILL.md` owns the modes and what each on
 - **Audio** is synthesized via the `sfx` object (`beep`/`noiseBurst`) — never audio files.
 - **HUD**: DOM elements are referenced via the `ui` object; transient text uses
   `flashCombo` (center, big) and `flashTip` (below crosshair, small).
+- **Enemy looks go through `e.vis`** (item 101): an enemy's materials, scales, parts and
+  orientation belong to its `ENEMY_VISUALS` factory and the `EnemyVisual` state tables.
+  Game code moves `e.mesh` (the visual's root) and calls `flash` / `setState` / `tint` /
+  `idle` — it never writes `e.vis.body.material` or a scale itself.
 - **New enemy types**: add to the minimap colors, verify `disposeEnemy` covers their
   children, and confirm they respect `collideArena` (or deliberately don't, like WASP).
 - **New upgrades**: add to `UPGRADES` with a rarity, and verify they reset via `baseMods()`.

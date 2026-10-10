@@ -306,7 +306,7 @@ diff and item 43's seeded daily challenge. Four things it must keep doing:
   make the whole leg vacuous.
 
 `ab` (item 65) is the shape for a scenario that compares the game against **itself at
-another commit**. It serves `git show <ref>:index.html` from a second port, walks six fixed
+another commit**. It serves `git show <ref>:index.html` from a second port, walks six fixed arena
 camera poses on each build, and scores a mean absolute difference per pose — replacing "run
 the old one on :8001 and squint at two windows", which is a judgement nobody repeats on the
 fifth pose. It is deliberately **not in the default scenario list**: its default baseline is
@@ -366,7 +366,7 @@ Five things it must keep doing:
   if either floor climbs within `FLOOR_MARGIN` of its threshold. Both thresholds came from
   measurement, not taste: fully pinned, A-vs-A is 0.004 MAD with a worst tile of 0.3, so
   1.0 and 4.0 sit ~250x and ~13x above the floor and ~3x under the smallest change worth
-  catching. **Look at the poses** (`--save-poses` writes all six on a pass) rather than
+  catching. **Look at the poses** (`--save-poses` writes every pose on a pass) rather than
   trusting them: item 65's original six were never eyeballed, and item 79 found four of them
   photographing the inside of the pillar at the arena origin — `centre-east` was a flat pink
   interior face, no grid, no trim, no sky. A frame that cannot change is a check that can
@@ -404,7 +404,7 @@ artillery's rage tint, volley swell and materialize. Five things it must keep do
 
 PNGs land in `.playtest/ab-*.png` on failure only — `-baseline` is the ref, `-current` is
 the working tree. The number says something changed; the picture says what. `--save-poses`
-additionally writes `ab-pose-<name>.png` for all six on a pass, from the build under test;
+additionally writes `ab-pose-<name>.png` for every pose on a pass, from the build under test;
 that is for reviewing what the poses frame, not for diffing.
 
 `boss` (item 45) is the third shape: a scenario about a fight the ordinary run never
