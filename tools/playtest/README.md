@@ -52,7 +52,7 @@ Before believing any FPS number:
 | **card reachability at 1280x700, 844x390 and 1280x950** | a CTA — or the death card's first-timer NAME row — that grew below the fold of its own scroll box, or under the sticky footer; items 47/56/57 all hit this and none of them could fail a run on it |
 | **sticky footer paint, in both states** | a footer band that lets the content behind it stay legible while the card scrolls — or that paints at all on a window where nothing overflows (item 67's property) |
 | **fresh-page precondition, per scenario** | a scenario that starts from the last one's leftovers instead of its own setup (item 73) |
-| **visual A/B vs a git ref** (opt-in) | a "purely cosmetic" refactor that moved the frame — a MAD score per camera pose against an older build, with the worst tile named |
+| **visual A/B vs a git ref** (opt-in) | a "purely cosmetic" refactor that moved the frame — a MAD score per camera pose against an older build, with the worst tile named — including an enemy lineup (item 101) holding every type, both bosses, the elites and minis in their telegraph states |
 
 The state diff is the one worth understanding: two snapshots are taken **in the same
 JavaScript turn as the button click that starts a run**, so both are exactly "t = 0 of a
@@ -164,7 +164,7 @@ re-record it with `--save-baseline` rather than loosening the 0.8 tolerance.
     make playtest ARGS="--waves 6 --turbo 8"  a longer soak
     make playtest ARGS="--scenario perf"      one scenario (default: soak,chaos,perf,boss,medals,arena,layout)
     make playtest ARGS="--scenario ab --baseline v0.21.5"   diff the frame against a git ref
-    make playtest ARGS="--scenario ab --save-poses"        write the six poses even on a pass
+    make playtest ARGS="--scenario ab --save-poses"        write every pose even on a pass
     make playtest ARGS="--save-baseline"      record this machine's perf numbers
     make playtest ARGS="--headless"           SwiftShader: logic and leaks only, FPS meaningless
     make playtest ARGS="--no-sandbox"        drop Chrome's sandbox — CI containers only
@@ -374,6 +374,33 @@ Five things it must keep doing:
   scored 0.00 against a recoloured grid, because from eye height you see three antialiased
   lines and a lot of dark floor and a 16x16 average erases them. A pose earns its place by
   seeing MORE of the thing it is there for, not by being prettier.
+
+**The enemy lineup** (item 101). Six poses of an empty arena can say nothing about how an
+enemy looks, so a pinnable baseline also gets five `lineup-*` poses of one staged scene:
+every enemy type, both bosses, all three elite kinds and both broods of minis, each held in
+a state whose look the game drives — hit flash, shooter charge, exploder fuse, wasp
+telegraph, bulwark windup / open stagger / block flash, the melee enrage strobe, the
+artillery's rage tint, volley swell and materialize. Five things it must keep doing:
+
+- **Use only API older than the baseline.** It is staged with `startWave`, `damageEnemy`,
+  `enemies` and `fixedDt` — a spawn hook added today would exist on one side of the diff.
+  Types are forced by scripting `Math.random` for calls whose stack is inside
+  `spawnEnemy` only, so its roll order (type chain, hue, elite) is load-bearing.
+- **Stage in ONE eval, frozen from the start click**, stepping with awaited rAFs, under its
+  own PRNG: the title screen ticks a wall-clock number of frames first, so the harness
+  seed is at a different position on every load.
+- **Give three.js's UUIDs their own stream.** Every `Object3D` and material draws its UUID
+  from `Math.random`; item 101's root `Group` added one per enemy and shifted every roll
+  after it — a different boss name, a different bob — which scored 2-10 MAD on a change
+  nobody could see.
+- **Zero `state.shake`.** Boss spawns and enrages add shake, which jitters the camera with
+  a fresh random every frame and only decays with dt, so a frozen page shakes forever
+  (6-8 MAD between two samples of the same page).
+- **Hold it to its own thresholds**, 0.02 MAD / 1.0 tile, under the same FLOOR_MARGIN check.
+  It measures exactly 0.000 / 0.0 against itself, and the changes it is for are small: a
+  bulwark windup pulsing 0.6 brighter moves one tile by 3.3, under the arena's 4.0. Check
+  that a staged change is VISIBLE before trusting a green: the shooter's charged core is
+  inside its hull, so a change to its swell scores a true 0.000.
 
 PNGs land in `.playtest/ab-*.png` on failure only — `-baseline` is the ref, `-current` is
 the working tree. The number says something changed; the picture says what. `--save-poses`

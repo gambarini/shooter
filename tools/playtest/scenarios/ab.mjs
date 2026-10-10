@@ -73,6 +73,12 @@ const N = 16;                 // tiles per side; 768 numbers per signature
 const THRESHOLD = 1.0;        // mean absolute difference, 0..255 per channel
 const TILE_THRESHOLD = 4.0;   // ...and no single tile may move more than this
 const FLOOR_MARGIN = 4;       // A-vs-A must stay this many times under both
+// The enemy lineup (item 101) is frozen from its first frame and has none of the arena's
+// free-running subjects in it, so its measured A-vs-A floor is exactly 0.000 / 0.0 — and the
+// changes it exists to catch are SMALL: a bulwark windup pulsing 0.6 brighter moves its
+// worst tile by 3.3, a block flash 0.4 dimmer by 3.0, both under TILE_THRESHOLD. Its own
+// pair sits just above that floor and under those, and the same FLOOR_MARGIN check guards it.
+const LINEUP_THRESHOLD = 0.02, LINEUP_TILE_THRESHOLD = 1.0;
 
 // Fixed poses. The player stands still in an empty arena and looks at a named point, so
 // the same pose is the same picture on any build: the four walls from near the centre
@@ -154,6 +160,159 @@ const pose = (pz, pin) => `const p = window.__probe;
   p.lookAt(${pz.look[0]}, ${pz.look[1]}, ${pz.look[2]});
   return true;`;
 
+// --- The enemy lineup (item 101) -------------------------------------------------------
+//
+// The six poses above photograph an EMPTY arena, so they can say nothing about how an
+// enemy looks — and item 101 moved every enemy's look behind a new seam while promising
+// "no visual difference". The lineup is the half of `ab` that can fail on that: one
+// staged scene holding every enemy type, both bosses, all three elite kinds and both
+// broods of minis, each put into the state whose glow the game used to write by hand —
+// the hit flash, the shooter charge, the exploder fuse, the wasp telegraph, a bulwark's
+// windup, open stagger and block flash, the melee boss's enrage strobe, the artillery's
+// rage tint, volley swell and materialize flash.
+//
+// It must run UNCHANGED on any baseline that can pin (it uses only `startWave`,
+// `damageEnemy`, `enemies` and `fixedDt`, all older than item 79), which rules out a
+// spawn hook: one added now would exist on one side of the diff only. So:
+//
+// - **Types are forced by scripting `Math.random` for `spawnEnemy` alone.** The type,
+//   hue and elite rolls are the first ones it makes, in a fixed order, and the script is
+//   only consumed by calls whose stack is inside `spawnEnemy` — every other caller in the
+//   frame (particles, dust) draws from the PRNG below. Reorder those rolls in
+//   `spawnEnemy` and this stages the wrong type, on the current build only: a red lineup.
+// - **Its own PRNG, installed in the same eval as the start click.** The harness seed is
+//   no help here: the title screen ticks for a wall-clock-dependent number of frames
+//   before any eval lands, so the seeded stream is at a different position on every load.
+//   Three.js draws every Object3D's and material's UUID from `Math.random` too, so those
+//   calls get a stream of their own: a build that adds or drops one object per enemy (item
+//   101's root Group did) would otherwise shift every roll after it — a different boss
+//   name, a different bob — and score a moved frame for a change nobody can see.
+// - **The whole staging is ONE eval**, frozen from its first line, stepping the sim with
+//   awaited rAFs only — so the frame count, and with it every roll, is the same on both
+//   builds. `fixedDt = 0` still runs update(dt = 0) every frame, which is exactly what
+//   makes the staged states hold: every timer stays put, and every per-frame material
+//   write is re-made at the pinned `state.time` each frame.
+// - **One 1 ms tick** carries the artillery out of its enrage stagger, because the
+//   rage tint is written at the moment a stagger ENDS and a frozen clock never ends one.
+//   It runs before anything else is staged, so all it moves is the two bosses.
+// - **One player position for every lineup pose.** The shooter's charge only shows with a
+//   clear line to the player, and a bulwark charge ends against the player's position —
+//   moving the camera between poses would re-stage the scene. Only the look target moves.
+const LINEUP_AT = [0, 46];
+const LINEUP_POSES = [
+  { name: 'lineup-left',   look: [-8, 2.4, 24] },
+  { name: 'lineup-right',  look: [8, 2.4, 24] },
+  { name: 'lineup-air',    look: [0, 7, 28] },
+  { name: 'lineup-melee',  look: [-20, 3.5, 32] },
+  { name: 'lineup-artillery', look: [20, 3, 32] },
+];
+const NO = 0.99, YES = 0, ANGLE = 0.5;   // ANGLE puts the spawn roll at (-64, 0), far from the player
+const LINEUP = `return (async () => { const p = window.__probe;
+  const prng = seed => { let s = seed >>> 0; return () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
+  const rnd = prng(0x2f6b1d3), uuid = prng(0x51ed27);
+  let script = [];
+  Math.random = () => {
+    const st = new Error().stack;
+    if (st.includes('generateUUID')) return uuid();
+    return (script.length && /at spawnEnemy \\(/.test(st)) ? script.shift() : rnd();
+  };
+  const frame = () => new Promise(r => requestAnimationFrame(() => r()));
+  const hold = () => { ${HOLD} };
+  const pin = () => { p.fn.resetEnv(); p.state.time = ${PIN_TIME}; };
+
+  document.getElementById('startBtn').click();
+  p.fixedDt = 0; pin(); hold();
+  p.driven = true; p.turbo = 1;
+  p.player.maxHp = 1e7; p.player.hp = 1e7;
+  p.player.pos.x = ${LINEUP_AT[0]}; p.player.pos.z = ${LINEUP_AT[1]}; p.player.vel.set(0, 0, 0);
+  await frame();
+
+  // Both bosses, synchronously: startWave spawns one on every fifth wave.
+  p.fn.startWave(5); p.fn.startWave(10); hold(); p.state.mutator = null;
+  const melee = p.enemies.find(e => e.bossKind === 'melee');
+  const art = p.enemies.find(e => e.bossKind === 'artillery');
+  melee.mesh.position.set(-20, melee.mesh.position.y, 32);
+  art.mesh.position.set(20, art.mesh.position.y, 32);
+  melee.fireCD = art.fireCD = 1e9;
+  melee.introT = 0;                       // its glow belongs to the enrage strobe
+  p.fn.damageEnemy(melee, melee.maxHp * 0.55, null, false, null, 0, 'HARNESS');
+  p.fn.damageEnemy(art, art.maxHp * 0.55, null, false, null, 0, 'HARNESS');
+  art.staggerT = 1e-6;                    // ...and this one leaves its stagger next tick
+  p.fixedDt = 0.001;
+  await new Promise(r => requestAnimationFrame(() => { p.fixedDt = 0; r(); }));
+  await frame();
+  art.miniCD = 0;                         // a siege deployment, on the next frame
+  await frame();
+  art.miniCD = 1e9;
+
+  const spawn = async (...rolls) => {
+    script = [${ANGLE}, ...rolls];
+    p.state.toSpawn = 2; p.state.spawnTimer = 0;
+    await frame();
+    script = []; hold();
+    return p.enemies[p.enemies.length - 1];
+  };
+  const at = (e, x, z, yaw) => { e.mesh.position.x = x; e.mesh.position.z = z; if (yaw !== undefined) e.mesh.rotation.y = yaw; return e; };
+  // Rolls after the angle: isShooter, isExploder, isWasp, isBulwark, isSplitter (each
+  // short-circuits the rest), the chaser's hue, then the elite roll and the elite's kind.
+  const chaser   = at(await spawn(${NO}, ${NO}, ${NO}, ${NO}, ${NO}, 0.2, ${NO}), -12, 32);
+  const flashed  = at(await spawn(${NO}, ${NO}, ${NO}, ${NO}, ${NO}, 0.7, ${NO}), -8, 32);
+  const shooter  = at(await spawn(${YES}, ${NO}), -4, 32);
+  const exploder = at(await spawn(${NO}, ${YES}, ${NO}), 0, 32);
+  const lit      = at(await spawn(${NO}, ${YES}, ${NO}), 4, 32);
+  const wasp     = at(await spawn(${NO}, ${NO}, ${YES}, ${NO}), -6, 30);
+  const waspTel  = at(await spawn(${NO}, ${NO}, ${YES}, ${NO}), 6, 30);
+  const windup   = at(await spawn(${NO}, ${NO}, ${NO}, ${YES}, ${NO}), -12, 22, 0);
+  const stagger  = at(await spawn(${NO}, ${NO}, ${NO}, ${YES}, ${NO}), -6, 22, 0);
+  const blocked  = at(await spawn(${NO}, ${NO}, ${NO}, ${YES}, ${NO}), 0, 22, 0);
+  const splitter = at(await spawn(${NO}, ${NO}, ${NO}, ${NO}, ${YES}, ${NO}), 8, 32);
+  const eSwift   = at(await spawn(${NO}, ${NO}, ${NO}, ${NO}, ${NO}, 0.7, 0, 0.1), 6, 22);
+  const eVolat   = at(await spawn(${YES}, 0, 0.5), 12, 22);
+  const eShield  = at(await spawn(${NO}, ${NO}, ${NO}, ${YES}, 0, 0.9), 12, 32, 0);
+
+  // The splitter's brood: kill a second splitter behind the camera, then bring them in.
+  const doomed = at(await spawn(${NO}, ${NO}, ${NO}, ${NO}, ${YES}, ${NO}), 0, 62);
+  p.fn.damageEnemy(doomed, 1e9, null, false, null, 0, 'HARNESS');
+  hold();
+  p.enemies.filter(e => e.mini && !e.siege).forEach((e, i) => at(e, -10 + i * 3, 38));
+  p.enemies.filter(e => e.siege).forEach((e, i) => at(e, 4 + i * 3, 38));
+
+  // The states the game used to write by hand.
+  flashed.damageTimer = 0.1;
+  shooter.fireCD = 0.2;                   // charge 0.5: core swollen, hull ramping
+  lit.fuse = 0.3;
+  waspTel.waspState = 'telegraph'; waspTel.waspT = 0.5;
+  windup.bwState = 'windup'; windup.bwT = 0.5;
+  stagger.bwState = 'charge'; stagger.bwT = 0;   // ends on the next frame -> bulwarkStagger
+  blocked.bwT = 1e9; blocked._plateFlash = 0.075;   // mid-spike of the block flash
+  eShield.bwT = 1e9;
+  art.volleyT = 0.2;
+  await frame(); await frame();
+  // Boss spawns, enrages and kills all add screen shake, which jitters the camera with a
+  // fresh random every frame and only decays with dt — frozen, it would shake forever.
+  pin(); p.state.shake = 0;
+  await frame();
+
+  const kinds = p.enemies.map(e => e.type === 'boss' ? 'boss-' + e.bossKind
+    : e.mini ? (e.siege ? 'siege-mini' : 'mini') : (e.elite ? 'elite-' + e.elite : e.type));
+  return { kinds: [...new Set(kinds)].sort(), count: p.enemies.length,
+           states: { charge: shooter.charge, fuse: lit.fuse, wasp: waspTel.waspState, windup: windup.bwState,
+                     stagger: stagger.bwState, phase: melee.phase + '/' + art.phase } };
+  })();`;
+// Every type the lineup must hold, on both builds — a staging that quietly lost one would
+// photograph a scene that cannot change where it was meant to.
+const LINEUP_KINDS = ['boss-artillery', 'boss-melee', 'bulwark', 'chaser', 'elite-SHIELDED', 'elite-SWIFT',
+                      'elite-VOLATILE', 'exploder', 'mini', 'shooter', 'siege-mini', 'splitter', 'wasp'];
+
+const limits = pz => LINEUP_POSES.includes(pz) ? { mad: LINEUP_THRESHOLD, tile: LINEUP_TILE_THRESHOLD }
+                                               : { mad: THRESHOLD, tile: TILE_THRESHOLD };
+
+// Aim, then let two frozen frames pass so the camera the look target moved is the one drawn.
+const lineupLook = pz => `const p = window.__probe;
+  p.lookAt(${pz.look[0]}, ${pz.look[1]}, ${pz.look[2]});
+  return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true))));`;
+
 // Returns the 768 numbers AND the clock the frame was drawn at (item 79). The clock is
 // what tells a floor failure apart from a real one: two captures of the same build that
 // disagree while `time` matches are a genuine nondeterminism, and two that disagree with
@@ -202,7 +361,7 @@ async function goto(ctx, url, label) {
 // Every pose, on whatever build is currently loaded. `save` writes each frame to
 // .playtest/ (--save-poses) — a pose that frames nothing is a check that can never fail,
 // and the only way to know which is which is to look (item 79).
-async function capture(ctx, { pin, save = false } = {}) {
+async function capture(ctx, { pin, save = false, url, label } = {}) {
   await ctx.eval(ARM);
   const sigs = {};
   for (const pz of POSES) {
@@ -212,6 +371,21 @@ async function capture(ctx, { pin, save = false } = {}) {
     if (save) await shoot(ctx, `pose-${pz.name}`);
     sigs[pz.name] = await ctx.eval(SIGNATURE, { awaitPromise: true });
     if (pin) await ctx.eval(THAW);
+  }
+  // The lineup needs a page nobody has played on (see LINEUP), and it needs the freeze —
+  // so it is staged only when both builds can pin, which is also when the tile half runs.
+  if (pin) {
+    await goto(ctx, url, label);
+    const staged = await ctx.eval(LINEUP, { awaitPromise: true });
+    const missing = LINEUP_KINDS.filter(k => !staged.kinds.includes(k));
+    ctx.check(`ab: the enemy lineup staged every type on ${label}`, missing.length === 0,
+              missing.length ? `missing ${missing.join(', ')}` :
+              `${staged.count} enemies, ${staged.kinds.length} kinds; ${JSON.stringify(staged.states)}`);
+    for (const pz of LINEUP_POSES) {
+      await ctx.eval(lineupLook(pz), { awaitPromise: true });
+      if (save) await shoot(ctx, `pose-${pz.name}`);
+      sigs[pz.name] = await ctx.eval(SIGNATURE, { awaitPromise: true });
+    }
   }
   return sigs;
 }
@@ -275,21 +449,25 @@ export default async function ab(ctx) {
     // the same age at the same pose — a1 taken on the page the runner happened to leave
     // booted, against a2 taken after a reload, measured 0.219 MAD of pure age difference.
     await goto(ctx, ctx.url, 'the working tree');
-    const a1 = await capture(ctx, { pin: pinned, save: cfg.savePoses });
+    const here = { url: ctx.url, label: 'the working tree' };
+    const a1 = await capture(ctx, { pin: pinned, save: cfg.savePoses, ...here });
     await goto(ctx, ctx.url, 'the working tree');
-    const a2 = await capture(ctx, { pin: pinned });
-    const floors = POSES.map(pz => compare(a1[pz.name], a2[pz.name]));
+    const a2 = await capture(ctx, { pin: pinned, ...here });
+    // The lineup poses ride along only when both builds can pin (see `capture`).
+    const ALL = pinned ? [...POSES, ...LINEUP_POSES] : POSES;
+    const floors = ALL.map(pz => compare(a1[pz.name], a2[pz.name]));
     const floor = Math.max(...floors.map(f => f.mad));
     const floorTile = Math.max(...floors.map(f => f.worstDelta));
     // The floor has to clear the assertions that will actually be MADE. Unpinned, the tile
     // assertion is skipped below, so demanding tile headroom here would fail a run on a
-    // number nothing goes on to use.
+    // number nothing goes on to use. Each pose is held to its OWN pair (see `limits`).
     ctx.check('ab: the same build twice scores at the noise floor',
-              floor * FLOOR_MARGIN < THRESHOLD && (!pinned || floorTile * FLOOR_MARGIN < TILE_THRESHOLD),
+              floors.every((f, i) => f.mad * FLOOR_MARGIN < limits(ALL[i]).mad &&
+                                     (!pinned || f.worstDelta * FLOOR_MARGIN < limits(ALL[i]).tile)),
               `worst pose ${floor.toFixed(3)} MAD / tile ${floorTile.toFixed(1)}, ` +
-              `thresholds ${THRESHOLD} / ${pinned ? TILE_THRESHOLD : 'n/a (unpinned)'} ` +
+              `thresholds ${THRESHOLD} / ${pinned ? TILE_THRESHOLD : 'n/a (unpinned)'}, lineup ${LINEUP_THRESHOLD} / ${LINEUP_TILE_THRESHOLD} ` +
               `(needs ${FLOOR_MARGIN}x headroom)`);
-    ctx.log(`noise floor per pose: ${POSES.map((pz, i) => `${pz.name} ${floors[i].mad.toFixed(3)}`).join(' · ')}`);
+    ctx.log(`noise floor per pose: ${ALL.map((pz, i) => `${pz.name} ${floors[i].mad.toFixed(3)}`).join(' · ')}`);
     // Item 79: the clock is the discriminator, so it is read on every run and not only on a
     // red one. Frozen, any skew at all means the freeze did not hold and the floor above is
     // measuring elapsed time rather than nondeterminism — which is what it was measuring for
@@ -297,7 +475,7 @@ export default async function ab(ctx) {
     const skew = Math.max(...floors.map(f => f.clockSkew));
     if (pinned) {
       ctx.check('ab: both captures of the same build were drawn at the same sim clock',
-                skew === 0, `worst state.time skew ${skew.toExponential(2)}s across ${POSES.length} poses`);
+                skew === 0, `worst state.time skew ${skew.toExponential(2)}s across ${ALL.length} poses`);
     } else {
       ctx.log(`unpinned mode: worst state.time skew between the two captures ${skew.toFixed(3)}s`);
     }
@@ -320,22 +498,23 @@ export default async function ab(ctx) {
               `source says ${pinned ? 'pinnable' : 'unpinnable'}, the loaded page says ${canPin ? 'pinnable' : 'unpinnable'}`);
     // Not --save-poses: the poses are reviewed on the build under test, and one set of
     // six files with unambiguous names beats two sets that overwrite each other.
-    const b = await capture(ctx, { pin: pinned });
+    const b = await capture(ctx, { pin: pinned, url: baselineServer.url, label: `baseline ${ref}` });
 
     // --- the diff ------------------------------------------------------
     const scores = [];
     let failed = 0;
-    for (const pz of POSES) {
+    for (const pz of ALL) {
       const r = compare(a1[pz.name], b[pz.name]);
       // The tile half only when the baseline could pin its own arena clock — see the
       // threshold comment above. Against an older ref the mean is all there is.
-      const tileOk = !pinned || r.worstDelta <= TILE_THRESHOLD;
-      const ok = r.mad <= THRESHOLD && tileOk;
+      const lim = limits(pz);
+      const tileOk = !pinned || r.worstDelta <= lim.tile;
+      const ok = r.mad <= lim.mad && tileOk;
       scores.push({ pose: pz.name, ...r, ok });
       if (!ok) failed++;
       ctx.check(`ab: ${pz.name} matches ${ref}`, ok,
-                `${r.mad.toFixed(3)} MAD (threshold ${THRESHOLD}), worst tile ${r.worstDelta.toFixed(1)}` +
-                `${pinned ? ` (threshold ${TILE_THRESHOLD})` : ' (not asserted: unpinned baseline)'} at ${r.worstAt}`);
+                `${r.mad.toFixed(3)} MAD (threshold ${lim.mad}), worst tile ${r.worstDelta.toFixed(1)}` +
+                `${pinned ? ` (threshold ${lim.tile})` : ' (not asserted: unpinned baseline)'} at ${r.worstAt}`);
       if (!ok) await shoot(ctx, `${pz.name}-baseline`);
     }
 
@@ -344,10 +523,19 @@ export default async function ab(ctx) {
       // here: on a pass they are six identical frames of an empty arena.
       await goto(ctx, ctx.url, 'the working tree');
       await ctx.eval(ARM);
-      for (const s of scores.filter(x => !x.ok)) {
+      const bad = scores.filter(x => !x.ok), isLineup = s => LINEUP_POSES.some(p => p.name === s.pose);
+      for (const s of bad.filter(x => !isLineup(x))) {
         await ctx.eval(pose(POSES.find(p => p.name === s.pose)));
         await sleep(150);
         await shoot(ctx, `${s.pose}-current`);
+      }
+      if (bad.some(isLineup)) {
+        await goto(ctx, ctx.url, 'the working tree');
+        await ctx.eval(LINEUP, { awaitPromise: true });
+        for (const s of bad.filter(isLineup)) {
+          await ctx.eval(lineupLook(LINEUP_POSES.find(p => p.name === s.pose)), { awaitPromise: true });
+          await shoot(ctx, `${s.pose}-current`);
+        }
       }
       ctx.log(`.playtest/ab-*.png written for ${failed} pose(s) — "-baseline" is ${ref}, "-current" is the working tree`);
     }

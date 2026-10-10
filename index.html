@@ -2253,8 +2253,8 @@ const exploderGeo = new THREE.TetrahedronGeometry(1.35, 0);
 const waspGeo = new THREE.ConeGeometry(0.85, 1.5, 6);
 const bulwarkGeo = new THREE.BoxGeometry(2.0, 2.4, 1.4);
 const bulwarkShieldGeo = new THREE.BoxGeometry(2.4, 2.6, 0.16);
-// Splitter and its minis get dedicated geometries (not a scaled chaserGeo):
-// the damage-flash effect writes mesh.scale directly, so scale can't carry size.
+// Splitter and its minis get dedicated geometries (not a scaled chaserGeo): the hit
+// flash and the fuse swell own the visual root's scale, so scale can't carry size.
 const splitterGeo = new THREE.IcosahedronGeometry(1.65, 0);
 const miniGeo = new THREE.IcosahedronGeometry(0.6, 0);
 // Item 72 — the ARTILLERY's minis get their own silhouette: a squat, wide-based octagonal
@@ -2270,13 +2270,168 @@ const artilleryTurretGeo = new THREE.CylinderGeometry(1.4, 1.9, 1.3, 8);
 const artilleryBarrelGeo = new THREE.CylinderGeometry(0.3, 0.4, 3.0, 8);
 const SHARED_ENEMY_GEO = new Set([chaserGeo, shooterGeo, exploderGeo, waspGeo, bulwarkGeo, bulwarkShieldGeo, splitterGeo, miniGeo, siegeMiniGeo, bossGeo,
                                   artilleryGeo, artilleryTurretGeo, artilleryBarrelGeo]);
-// Free the per-enemy material, plus the core child's unique geometry/material and its light.
-function disposeEnemy(e) {
-  scene.remove(e.mesh);
-  e.mesh.traverse(o => {
-    if (o.isMesh) { if (!SHARED_ENEMY_GEO.has(o.geometry)) o.geometry.dispose(); o.material.dispose(); }
-  });
+function disposeEnemy(e) { e.vis.dispose(); }
+
+// ---------------------------------------------------------------------------
+// EnemyVisual (item 101) — the one seam between an enemy's gameplay and its look.
+// The game owns the numbers (position, yaw, radius, hoverH, every timer) and moves
+// `root`; the visual owns every material, every scale and every part, and only RENDERS
+// what the game tells it. Nothing outside this block writes a material or a scale on an
+// enemy, so swapping a type's primitives for a model touches its factory and nothing else.
+//
+//   root     Group: what moves and yaws. `e.mesh` is this same object, an alias kept for
+//            the position/rotation code and the harness. Its transform is exactly what the
+//            old hull mesh carried (position, Euler XYZ, scale) and every part hangs off
+//            it at the local offset it had as the hull's child, so the frame is unchanged.
+//   body     the hull Mesh — the hitscan target (the raycast is non-recursive, so it has
+//            to be a Mesh, never the root Group).
+//   core     the crit target; a shot whose ray passes through it crits.
+//   flash(k)               the hit flash: k > 0 is the 0.12 s hit, 0 the resting glow.
+//   setState(name, p, t)   a named state, driven by the state machine's own clock `p`
+//                          (a 0..1 progress, or the seconds left in a timer) and the sim
+//                          time `t` for strobes. This is the contract 102 maps animation
+//                          clips onto, so a clip can never drift from its telegraph.
+//   tint(hex)              repaint the hull's glow (the boss enrage).
+//   idle(dt, bob, spin)    bob + spin/tumble for everything that does not fly.
+//
+// Every method mutates in place: they run per enemy per frame inside update(dt).
+// ---------------------------------------------------------------------------
+const REST_EI = 0.9, HIT_EI = 2.2, HIT_SWELL = 1.15;
+const EXPLODER_FUSE = 0.55;   // seconds from ignition to blast
+class EnemyVisual {
+  constructor({ body, core, base = 1, hue, restY = 1.6, bobAmp = 0.3, spins = true, tumble = true, states = {} }) {
+    this.root = new THREE.Group();
+    this.body = body; this.core = core; this.base = base; this.hue = hue;
+    this.restY = restY; this.bobAmp = bobAmp; this.spins = spins; this.tumble = tumble; this.states = states;
+    this.root.add(body, core);
+    this.root.scale.setScalar(base);
+  }
+  flash(k) {
+    this.body.material.emissiveIntensity = k > 0 ? HIT_EI : REST_EI;
+    this.root.scale.setScalar(k > 0 ? this.base * HIT_SWELL : this.base);
+  }
+  setState(name, p, t) { const f = this.states[name]; if (f) f(this, p, t); }
+  tint(hex) { this.body.material.emissive.setHex(hex); }
+  idle(dt, bob, spin) {
+    const r = this.root;
+    r.position.y = this.restY * this.base + Math.sin(bob) * this.bobAmp;
+    if (!this.spins) return;
+    r.rotation.y += spin * dt * 2;
+    if (this.tumble) r.rotation.x += spin * dt;
+  }
+  // Free the per-enemy materials, plus each part's unique geometry; the light goes with the root.
+  dispose() {
+    scene.remove(this.root);
+    this.root.traverse(o => {
+      if (o.isMesh) { if (!SHARED_ENEMY_GEO.has(o.geometry)) o.geometry.dispose(); o.material.dispose(); }
+    });
+  }
 }
+// The per-type states. Plain functions in tables built once — setState is a lookup and
+// a call, never an allocation.
+const SHOOTER_STATES = {
+  // charge 0..1 over the last SHOOTER_CHARGE_T before a shot: the core swells (x1.8)
+  // and the hull glow ramps, so the player can pre-dodge.
+  charge: (v, c) => {
+    v.core.scale.setScalar(1 + c * 0.8);
+    if (c > 0) v.body.material.emissiveIntensity = 0.9 + c * 1.1;
+  },
+};
+const EXPLODER_STATES = {
+  // fuse = seconds left. Emissive + core ramp toward white and strobe ever faster as it
+  // runs out, and the hull swells, so an imminent blow reads on sight.
+  fuse: (v, fuse, t) => {
+    const fp = Math.max(0, Math.min(1, 1 - fuse / EXPLODER_FUSE));   // 0 at ignition → 1 at detonation
+    const fpulse = Math.sin(t * (28 + fp * 72));                       // strobe accelerates toward the blast
+    const m = v.body.material;
+    m.emissive.setHex(v.hue).lerp(WHITE, fp * 0.9);
+    v.core.material.color.setHex(v.hue).lerp(WHITE, Math.min(1, fp * 1.4));
+    m.emissiveIntensity = 2 + fp * 2 + fpulse * (1 + fp);
+    v.root.scale.setScalar(v.base * (1 + Math.max(0, EXPLODER_FUSE - fuse) * 0.7 + Math.max(0, fpulse) * 0.06 * fp));
+  },
+};
+const WASP_STATES = {
+  telegraph: (v, _, t) => { v.body.material.emissiveIntensity = 2 + Math.sin(t * 30) * 1.5; },
+};
+// The BULWARK's plate is the mechanic made visible: it pulses with the hull through the
+// windup, swings open (and goes dark) for the stagger, and slams shut on the walk.
+const BULWARK_STATES = {
+  windup: (v, _, t) => { const f = 2 + Math.sin(t * 25) * 1.5; v.body.material.emissiveIntensity = f; v.plate.material.emissiveIntensity = f; },
+  charge: v => { v.plate.material.emissiveIntensity = 1.1; },
+  stagger: v => { v.plate.rotation.y = 1.35; v.plate.material.emissiveIntensity = 0.08; v.body.material.emissiveIntensity = REST_EI; },
+  walk: v => { v.plate.rotation.y = 0; v.plate.material.emissiveIntensity = 1.1; },
+  // a blocked shot: k 0→1→0 over PLATE_FLASH_T spikes the plate 1.1→3→1.1
+  block: (v, k) => { v.plate.material.emissiveIntensity = 1.1 + k * 1.9; },
+};
+const BOSS_STATES = {
+  stagger: (v, _, t) => { v.body.material.emissiveIntensity = 2.5 + Math.sin(t * 30) * 2; },   // phase-transition strobe
+  enraged: v => { v.core.material.color.setHex(0xffffff); },
+  volley: (v, k) => { v.core.scale.setScalar(1 + k * 2.4); },   // the turret sight swells on each launch
+  // introT = seconds left of the item-49 materialize: white-hot, cooling to the normal glow
+  intro: (v, s) => { v.body.material.emissiveIntensity = 0.9 + 5 * Math.max(0, s) / BOSS_MAT_T; },
+};
+const enemyHull = (geo, color, emissive, ei = 0.9, metalness = 0.4, roughness = 0.3) =>
+  new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, emissive, emissiveIntensity: ei, metalness, roughness, flatShading: true }));
+const enemyCore = (r, color, seg = 8) => new THREE.Mesh(new THREE.SphereGeometry(r, seg, seg), new THREE.MeshBasicMaterial({ color }));
+// One factory per look. `tint` is the hull glow (elite-blended for regulars), `scale`
+// the elite size. Factories draw no Math.random: the spawn functions' roll order is what
+// `--seed` and the `ab` lineup depend on.
+const ENEMY_VISUALS = {
+  chaser:   (tint, scale) => new EnemyVisual({ body: enemyHull(chaserGeo, 0x1a0a16, tint), core: enemyCore(0.45, tint), base: scale, hue: tint }),
+  shooter:  (tint, scale) => new EnemyVisual({ body: enemyHull(shooterGeo, 0x1a0a16, tint), core: enemyCore(0.45, tint), base: scale, hue: tint, states: SHOOTER_STATES }),
+  exploder: (tint, scale) => new EnemyVisual({ body: enemyHull(exploderGeo, 0x1a0a16, tint), core: enemyCore(0.45, tint), base: scale, hue: tint, states: EXPLODER_STATES }),
+  wasp: (tint, scale) => {
+    const v = new EnemyVisual({ body: enemyHull(waspGeo, 0x1a0a16, tint), core: enemyCore(0.45, tint), base: scale, hue: tint, states: WASP_STATES });
+    v.root.rotation.x = Math.PI;   // stinger down
+    return v;
+  },
+  bulwark: (tint, scale) => {
+    const v = new EnemyVisual({ body: enemyHull(bulwarkGeo, 0x14090a, tint), core: enemyCore(0.45, tint), base: scale, hue: tint,
+                                restY: 1.4, bobAmp: 0.08, spins: false, states: BULWARK_STATES });
+    v.core.position.z = -0.5;   // crit core sits at the open back
+    // front shield plate — while shieldUp, shots at the front face are blocked
+    v.plate = enemyHull(bulwarkShieldGeo, 0x1a0d02, 0xffb347, 1.1, 0.6, 0.3);
+    v.plate.position.z = 0.88;
+    v.root.add(v.plate);
+    return v;
+  },
+  // Splitter is two-tone: teal hull, exploder-green core (hints "something inside").
+  splitter: (tint, scale) => new EnemyVisual({ body: enemyHull(splitterGeo, 0x07140f, tint), core: enemyCore(0.45, 0x8aff3a), base: scale, hue: tint, restY: 1.9 }),
+  mini:      () => new EnemyVisual({ body: enemyHull(miniGeo, 0x07140f, 0x1fffc3), core: enemyCore(0.22, 0x8aff3a), hue: 0x1fffc3, restY: 1.0 }),
+  siegeMini: () => new EnemyVisual({ body: enemyHull(siegeMiniGeo, 0x1a0d00, ART_HUE), core: enemyCore(0.22, 0xffe23a), hue: ART_HUE, restY: 1.0 }),
+  boss: hue => {
+    const v = new EnemyVisual({ body: enemyHull(bossGeo, 0x2a0018, hue, 1.0, 0.5, 0.25), core: enemyCore(1.2, 0xffe23a, 12),
+                                hue, restY: 3.2, states: BOSS_STATES });
+    v.body.castShadow = true;
+    v.root.add(new THREE.PointLight(hue, 1.4, 26));   // the one light the budget grants a boss
+    return v;
+  },
+  // Item 45 — a broad eight-sided siege hull, a squat turret and two raised barrels. It
+  // tracks in yaw only (no tumble), so the turret stays up and the barrels keep pointing at the sky.
+  artillery: hue => {
+    const body = enemyHull(artilleryGeo, 0x2a1400, hue, 1.0, 0.5, 0.25);
+    const core = enemyCore(0.85, 0xffe23a, 12);
+    const v = new EnemyVisual({ body, core, hue, restY: ART_Y, tumble: false, states: BOSS_STATES });
+    v.root.remove(core);   // parts first, then the core: the order they always hung in
+    body.castShadow = true;
+    core.position.y = 1.5;   // the turret's sight, and the volley tell
+    // Turret and barrels glow well under the hull: at the hull's resting glow a boss-sized
+    // amber mass blooms to a flat white blob and the silhouette disappears. Nothing resets
+    // a part's material, so the contrast has to be built here.
+    const trim = () => { const m = body.material.clone(); m.emissiveIntensity = 0.3; return m; };
+    const turret = new THREE.Mesh(artilleryTurretGeo, trim());
+    turret.position.y = 1.5;
+    v.root.add(turret);
+    for (const s of [-1, 1]) {
+      const barrel = new THREE.Mesh(artilleryBarrelGeo, trim());
+      barrel.position.set(s * 0.95, 2.2, 0.5);
+      barrel.rotation.x = -0.55;   // angled up: it lobs, it does not aim at you
+      v.root.add(barrel);
+    }
+    v.root.add(core, new THREE.PointLight(hue, 1.4, 26));
+    return v;
+  },
+};
 // Item 30 — shared open-ended cylinder for every pickup beacon column (like SHARED_ENEMY_GEO).
 const PICKUP_BEACON_GEO = new THREE.CylinderGeometry(0.25, 0.6, 10, 12, 1, true);
 // Shared vertical alpha gradient: opaque at the base, dissolving to nothing near the top, so the
@@ -2331,27 +2486,10 @@ function spawnEnemy(wave) {
   const elite = wave >= 3 && Math.random() < eliteChance(wave) ? ELITE_KINDS[Math.floor(Math.random() * ELITE_KINDS.length)] : null;
   const scale = elite ? 1.4 : 1;
   const tint = elite ? new THREE.Color(hue).lerp(new THREE.Color(ELITE_TINT[elite]), 0.6).getHex() : hue;
-  const mat = new THREE.MeshStandardMaterial({ color: isBulwark ? 0x14090a : isSplitter ? 0x07140f : 0x1a0a16, emissive: tint, emissiveIntensity: 0.9,
-                                               metalness: 0.4, roughness: 0.3, flatShading: true });
-  const mesh = new THREE.Mesh(isShooter ? shooterGeo : isExploder ? exploderGeo : isWasp ? waspGeo : isBulwark ? bulwarkGeo : isSplitter ? splitterGeo : chaserGeo, mat);
+  const vis = ENEMY_VISUALS[type](tint, scale), mesh = vis.root;
   const hoverH = WASP_HEIGHT + Math.random() * 3 - 1;   // each wasp picks a lane in ~6–9
-  mesh.position.set(x, isWasp ? hoverH : (isBulwark ? 1.4 : isSplitter ? 1.9 : 1.6) * scale, z);
-  mesh.scale.setScalar(scale);
-  if (isWasp) mesh.rotation.x = Math.PI;   // stinger down
+  mesh.position.set(x, isWasp ? hoverH : vis.restY * scale, z);
   if (isBulwark) mesh.rotation.y = Math.atan2(player.pos.x - x, player.pos.z - z);   // faces the player from frame one
-  // Splitter is two-tone: teal hull, exploder-green core (hints "something inside").
-  const core = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 8), new THREE.MeshBasicMaterial({ color: isSplitter ? 0x8aff3a : tint }));
-  if (isBulwark) core.position.z = -0.5;   // crit core sits at the open back
-  mesh.add(core);
-  // BULWARK front shield plate — while shieldUp, shots at the front face are blocked
-  let plate = null;
-  if (isBulwark) {
-    plate = new THREE.Mesh(bulwarkShieldGeo, new THREE.MeshStandardMaterial({
-      color: 0x1a0d02, emissive: 0xffb347, emissiveIntensity: 1.1,
-      metalness: 0.6, roughness: 0.3, flatShading: true }));
-    plate.position.z = 0.88;
-    mesh.add(plate);
-  }
   scene.add(mesh);
 
   // Item 47 — OVERDRIVE adds a gentle extra slope on top of the linear per-wave scaling:
@@ -2362,7 +2500,7 @@ function spawnEnemy(wave) {
   const boost = (1 + wave * 0.06) * (1 + 0.12 * od);
   const hp = ((isShooter ? 40 : isExploder ? 30 : isWasp ? 35 : isBulwark ? 110 : isSplitter ? 70 : 50) + wave * (isExploder ? 8 : isWasp ? 8 : isBulwark ? 15 : 12)) * (elite ? 2.5 : 1) * (mut ? mut.hpMul || 1 : 1) * (1 + 0.35 * od);
   enemies.push({
-    mesh, core, type, elite, baseScale: scale,
+    mesh, vis, type, elite,
     hp, maxHp: hp,
     speed: (isShooter ? 3.5 : isExploder ? 7.5 + Math.random() * 2 : isWasp ? 6 + Math.random() * 1.5 : isBulwark ? 2.0 : isSplitter ? 4.6 : 5.5 + Math.random() * 2.5) * boost * (elite === 'SWIFT' ? 1.6 : 1) * (mut ? mut.speedMul || 1 : 1),
     radius: (isWasp ? 0.9 : isExploder ? 1.1 : isBulwark ? 1.6 : isSplitter ? 1.5 : 1.3) * scale, spin: Math.random() * 2 - 1, bob: Math.random() * Math.PI * 2,
@@ -2375,7 +2513,7 @@ function spawnEnemy(wave) {
     orbitAngle: Math.atan2(z - player.pos.z, x - player.pos.x),
     diveDir: isWasp ? new THREE.Vector3() : null,
     // bulwark state machine: walk → windup → charge → stagger (shield down) → walk
-    plate, shieldUp: isBulwark,
+    shieldUp: isBulwark,
     bwState: 'walk', bwT: 3 + Math.random() * 2,
     chargeDir: isBulwark ? new THREE.Vector3() : null,
   });
@@ -2392,18 +2530,13 @@ function spawnEnemy(wave) {
 // read `color` straight off the record).
 function spawnMini(pos, i, n, siege = false) {
   const hue = siege ? ART_HUE : 0x1fffc3;
-  const mat = new THREE.MeshStandardMaterial({ color: siege ? 0x1a0d00 : 0x07140f, emissive: hue, emissiveIntensity: 0.9,
-                                               metalness: 0.4, roughness: 0.3, flatShading: true });
-  const mesh = new THREE.Mesh(siege ? siegeMiniGeo : miniGeo, mat);
+  const vis = ENEMY_VISUALS[siege ? 'siegeMini' : 'mini'](), mesh = vis.root;
   const a = (i / n) * Math.PI * 2 + Math.random() * 0.6;   // radial scatter; separation pass settles the rest
-  mesh.position.set(pos.x + Math.cos(a) * 1.4, 1.0, pos.z + Math.sin(a) * 1.4);
+  mesh.position.set(pos.x + Math.cos(a) * 1.4, vis.restY, pos.z + Math.sin(a) * 1.4);
   collideArena(mesh.position, 0.7);
-  const core = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8),
-                              new THREE.MeshBasicMaterial({ color: siege ? 0xffe23a : 0x8aff3a }));
-  mesh.add(core);
   scene.add(mesh);
   enemies.push({
-    mesh, core, type: 'chaser', mini: true, siege,
+    mesh, vis, type: 'chaser', mini: true, siege,
     hp: 15, maxHp: 15,
     speed: (8.5 + Math.random() * 1.5) * (state.mutator ? state.mutator.speedMul || 1 : 1),
     radius: 0.7, spin: Math.random() * 4 - 2, bob: Math.random() * Math.PI * 2,
@@ -2532,39 +2665,14 @@ function spawnBoss(wave) {
   const hue = artillery ? ART_HUE : 0xff2e88;
   const y = artillery ? ART_Y : 3.2;
   const [bossName, bossSub] = pickBossName(artillery ? 'artillery' : 'melee');
-  const mat = new THREE.MeshStandardMaterial({ color: artillery ? 0x2a1400 : 0x2a0018, emissive: hue, emissiveIntensity: 1.0,
-                                               metalness: 0.5, roughness: 0.25, flatShading: true });
-  const mesh = new THREE.Mesh(artillery ? artilleryGeo : bossGeo, mat);
-  mesh.position.set(x, y, z); mesh.castShadow = true;
-  const core = new THREE.Mesh(new THREE.SphereGeometry(artillery ? 0.85 : 1.2, 12, 12), new THREE.MeshBasicMaterial({ color: 0xffe23a }));
-  if (artillery) {
-    // Turret + barrels ride as children of the hull mesh, exactly like the BULWARK plate:
-    // e.mesh must stay a Mesh, since the damage flash, the stagger strobe and the item-49
-    // materialize all write e.mesh.material.
-    core.position.y = 1.5;   // the turret's sight, and the volley tell
-    // Turret and barrels glow well under the hull: at the hull's own emissiveIntensity
-    // (0.9, reset every frame in update()) a boss-sized amber mass blooms to a flat white
-    // blob and the silhouette disappears. Nothing resets a CHILD's material, so the
-    // contrast has to be built here.
-    const trim = () => { const m = mat.clone(); m.emissiveIntensity = 0.3; return m; };
-    const turret = new THREE.Mesh(artilleryTurretGeo, trim());
-    turret.position.y = 1.5;
-    mesh.add(turret);
-    for (const s of [-1, 1]) {
-      const barrel = new THREE.Mesh(artilleryBarrelGeo, trim());
-      barrel.position.set(s * 0.95, 2.2, 0.5);
-      barrel.rotation.x = -0.55;   // angled up: it lobs, it does not aim at you
-      mesh.add(barrel);
-    }
-  }
-  mesh.add(core);
-  mesh.add(new THREE.PointLight(hue, 1.4, 26));
+  const vis = ENEMY_VISUALS[artillery ? 'artillery' : 'boss'](hue), mesh = vis.root;
+  mesh.position.set(x, y, z);
   scene.add(mesh);
   // Item 47: the boss rides the same OVERDRIVE hp slope as everything else. Its speed
   // does NOT — a boss that outruns sprint has no counterplay at all.
   const hp = (900 + wave * 120) * (1 + 0.35 * odDepth(wave));
   enemies.push({
-    mesh, core, type: 'boss', hp, maxHp: hp,
+    mesh, vis, type: 'boss', hp, maxHp: hp,
     // The discriminator: which fight this is, and which name pool owns its strings.
     bossKind: artillery ? 'artillery' : 'melee', bossName,
     speed: artillery ? 3.0 + wave * 0.03 : 3.2 + wave * 0.05,
@@ -2596,7 +2704,7 @@ function spawnBoss(wave) {
 let enrageTO;
 function bossEnrage(e) {
   e.phase = 2; e.staggerT = 1.0;
-  e.mesh.material.emissive.setHex(0xffffff);
+  e.vis.tint(0xffffff);
   sfx.explode();
   state.shake = Math.min(0.8, state.shake + 0.5);
   flashCombo('⚠ ENRAGED', '#ff2020');
@@ -3006,7 +3114,8 @@ function fireWeapon() {
   // hitscan (1 or many pellets) — build the target list once, not once per pellet.
   // Cores are separate targets: hitting one is a crit.
   _hitTargets.length = 0;
-  for (const e of enemies) { _hitTargets.push(e.mesh); _hitTargets.push(e.core); }
+  // The hull Mesh, never the root Group: intersectObjects is non-recursive.
+  for (const e of enemies) { _hitTargets.push(e.vis.body); _hitTargets.push(e.vis.core); }
   for (const o of obstacles) _hitTargets.push(o.mesh);
   for (const wl of walls) _hitTargets.push(wl);
   _hitTargets.push(floor);
@@ -3022,7 +3131,7 @@ function fireWeapon() {
     let end = origin.clone().add(dir.clone().multiplyScalar(w.range));
     if (hits.length) {
       const hit = hits[0]; end = hit.point.clone();
-      const enemy = enemies.find(e => e.mesh === hit.object || e.core === hit.object);
+      const enemy = enemies.find(e => e.vis.body === hit.object || e.vis.core === hit.object);
       if (enemy) {
         if (bulwarkBlocks(enemy, dir)) {
           burst(hit.point, 0xffd9a0, 6, 10); sfx.clink();   // shield spark — no damage, no ricochet
@@ -3033,7 +3142,7 @@ function fireWeapon() {
         } else {
           // The core sits inside the hull, so the first hit is the hull surface;
           // it's a crit when the same ray also passes through that enemy's core.
-          const crit = hits.some(h => h.object === enemy.core);
+          const crit = hits.some(h => h.object === enemy.vis.core);
           state.stats.hits++;
           damageEnemy(enemy, w.damage * mods.damage * (crit ? mods.crit : 1), hit.point, crit, w, hit.distance);
           if (mods.ricochet && w.name === 'BLASTER') ricochetFrom(enemy, hit.point, w);
@@ -3059,9 +3168,7 @@ function bulwarkBlocks(e, shotDir) {
 function bulwarkStagger(e) {
   e.bwState = 'stagger'; e.bwT = 1.5;
   e.shieldUp = false;
-  e.plate.rotation.y = 1.35;
-  e.plate.material.emissiveIntensity = 0.08;
-  e.mesh.material.emissiveIntensity = 0.9;
+  e.vis.setState('stagger');
   noiseBurst(0.18, 0.14);   // vents hiss open
 }
 
@@ -3583,8 +3690,7 @@ function update(dt) {
       // actually fire (clear LOS, in range), so the tell never lies.
       const charge = (dist < 55 && !blocked) ? Math.max(0, Math.min(1, 1 - e.fireCD / SHOOTER_CHARGE_T)) : 0;
       e.charge = charge;
-      e.core.scale.setScalar(1 + charge * 0.8);
-      if (charge > 0) e.mesh.material.emissiveIntensity = 0.9 + charge * 1.1;
+      e.vis.setState('charge', charge);
       if (e.fireCD <= 0 && dist < 55 && !blocked) {
         e.fireCD = (1.8 + Math.random() * 1.5) * (state.mutator ? state.mutator.fireCDMul || 1 : 1);
         const muzzlePos = e.mesh.position.clone();
@@ -3596,14 +3702,13 @@ function update(dt) {
         // Phase transition: frozen in place, strobing white. Buffs land at the end
         // so the whole stagger is a free punish window.
         e.staggerT -= dt;
-        e.mesh.material.emissiveIntensity = 2.5 + Math.sin(t * 30) * 2;
+        e.vis.setState('stagger', e.staggerT, t);
         if (e.staggerT <= 0) {
           // Enraged colour keeps each boss's identity: the melee boss goes red, the
           // artillery goes molten orange (its hue feeds burst, the death VFX and the
           // minimap dot, so sharing red would erase the tell mid-fight).
           const rage = e.bossKind === 'artillery' ? 0xff4d00 : 0xff2020;
-          e.mesh.material.emissive.setHex(rage); e.color = rage;
-          e.core.material.color.setHex(0xffffff);
+          e.vis.tint(rage); e.vis.setState('enraged'); e.color = rage;
           e.speed *= 1.4;
           e.fireCD = Math.min(e.fireCD, 1.0);   // wakes up shooting
           sfx.charge();
@@ -3638,7 +3743,7 @@ function update(dt) {
           e.volleyT = 0.35;
         }
         e.volleyT = Math.max(0, e.volleyT - dt);
-        e.core.scale.setScalar(1 + e.volleyT * 2.4);   // the turret sight swells on each launch
+        e.vis.setState('volley', e.volleyT);
         // Minis are the answer to "just kite it forever": pressure that closes the gap
         // while the shells own the ground. Capped, since they outlive the timer.
         e.miniCD -= dt;
@@ -3677,15 +3782,10 @@ function update(dt) {
         }
       }
     } else if (e.type === 'exploder' && e.fuse >= 0) {
-      // Fuse lit: freeze in place, ramp emissive + core toward white and strobe ever
-      // faster as fuse → 0, so an imminent blow reads on sight (no HP knowledge needed).
+      // Fuse lit: freeze in place while the visual ramps toward white (EXPLODER_STATES),
+      // so an imminent blow reads on sight (no HP knowledge needed).
       e.fuse -= dt;
-      const fp = Math.max(0, Math.min(1, 1 - e.fuse / 0.55));   // 0 at ignition → 1 at detonation
-      const fpulse = Math.sin(t * (28 + fp * 72));               // strobe accelerates toward the blast
-      e.mesh.material.emissive.setHex(e.color).lerp(WHITE, fp * 0.9);
-      e.core.material.color.setHex(e.color).lerp(WHITE, Math.min(1, fp * 1.4));
-      e.mesh.material.emissiveIntensity = 2 + fp * 2 + fpulse * (1 + fp);
-      e.mesh.scale.setScalar((e.baseScale || 1) * (1 + Math.max(0, 0.55 - e.fuse) * 0.7 + Math.max(0, fpulse) * 0.06 * fp));
+      e.vis.setState('fuse', e.fuse, t);
       if (e.fuse <= 0) {
         const pos = e.mesh.position.clone();
         burst(pos, 0x8aff3a, 30, 22, 0.28); sfx.explode();
@@ -3719,7 +3819,7 @@ function update(dt) {
         if (e.waspT <= 0) { e.waspState = 'telegraph'; e.waspT = 0.6; sfx.warn(); }
       } else if (e.waspState === 'telegraph') {
         e.waspT -= dt;
-        e.mesh.material.emissiveIntensity = 2 + Math.sin(t * 30) * 1.5;
+        e.vis.setState('telegraph', e.waspT, t);
         if (e.waspT <= 0) {
           e.waspState = 'dive'; e.waspT = 1.4;   // failsafe: never dive longer than this
           e.diveDir.set(player.pos.x, 1.0, player.pos.z).sub(e.mesh.position).normalize();
@@ -3773,15 +3873,13 @@ function update(dt) {
         }
       } else if (e.bwState === 'windup') {
         e.bwT -= dt;
-        const flash = 2 + Math.sin(t * 25) * 1.5;
-        e.mesh.material.emissiveIntensity = flash;
-        e.plate.material.emissiveIntensity = flash;
+        e.vis.setState('windup', e.bwT, t);
         if (e.bwT <= 0) {
           e.bwState = 'charge'; e.bwT = 0.9;
           // charge line locked HERE (wind-up end) — strafing during the wind-up dodges it
           e.chargeDir.set(player.pos.x - e.mesh.position.x, 0, player.pos.z - e.mesh.position.z).normalize();
           e.mesh.rotation.y = Math.atan2(e.chargeDir.x, e.chargeDir.z);
-          e.plate.material.emissiveIntensity = 1.1;
+          e.vis.setState('charge');
           sfx.charge();
         }
       } else if (e.bwState === 'charge') {
@@ -3797,7 +3895,7 @@ function update(dt) {
         if (e.bwT <= 0) {
           e.bwState = 'walk'; e.bwT = 4.5 + Math.random() * 1.5;
           e.shieldUp = true;
-          e.plate.rotation.y = 0; e.plate.material.emissiveIntensity = 1.1;
+          e.vis.setState('walk');
           sfx.clink();   // plate slams back shut
         }
       }
@@ -3808,7 +3906,7 @@ function update(dt) {
         e._plateFlash -= dt;
         if (e.bwState !== 'windup' && e.shieldUp) {
           const tri = 1 - Math.abs(Math.max(0, e._plateFlash) / PLATE_FLASH_T - 0.5) * 2;   // 0→1→0
-          e.plate.material.emissiveIntensity = e._plateFlash > 0 ? 1.1 + Math.max(0, tri) * 1.9 : 1.1;
+          e.vis.setState('block', e._plateFlash > 0 ? Math.max(0, tri) : 0);
         }
       }
     } else {
@@ -3816,7 +3914,7 @@ function update(dt) {
       steerAroundObstacles(e, toP, dist);
       e.mesh.position.x += toP.x * e.speed * dt;
       e.mesh.position.z += toP.z * e.speed * dt;
-      if (e.type === 'exploder' && dist < 3.4) { e.fuse = 0.55; sfx.warn(); }
+      if (e.type === 'exploder' && dist < 3.4) { e.fuse = EXPLODER_FUSE; sfx.warn(); }
     }
 
     e.bob += dt * 3;
@@ -3824,7 +3922,7 @@ function update(dt) {
       collideWasp(e);
     } else if (e.type === 'bulwark') {
       // heavy: barely bobs; yaw is owned by its state machine (no free spin)
-      e.mesh.position.y = 1.4 * (e.baseScale || 1) + Math.sin(e.bob) * 0.08;
+      e.vis.idle(dt, e.bob, 0);
       const px = e.mesh.position.x, pz = e.mesh.position.z;
       collideArena(e.mesh.position, e.radius);
       // a charge clamped by wall/pillar = slam: clang + early stagger
@@ -3834,23 +3932,20 @@ function update(dt) {
         bulwarkStagger(e);
       }
     } else {
-      e.mesh.position.y = (e.type === 'boss' ? (e.bossKind === 'artillery' ? ART_Y : 3.2) : e.type === 'splitter' ? 1.9 : e.mini ? 1.0 : 1.6) * (e.baseScale || 1) + Math.sin(e.bob) * 0.3;
-      e.mesh.rotation.y += e.spin * dt * 2;
-      // Everything else in the arena tumbles; a siege platform does not. The artillery
-      // tracks in yaw only, so its turret stays up and its barrels keep pointing at the sky.
-      if (e.bossKind !== 'artillery') e.mesh.rotation.x += e.spin * dt;
+      // Bob, spin and tumble — except a siege platform, which tracks in yaw only (its factory).
+      e.vis.idle(dt, e.bob, e.spin);
       collideArena(e.mesh.position, e.radius);
     }
 
     // The boss-stagger strobe owns the emissive while it runs (shooting the boss
     // mid-stagger must not flatten the white flash to the damage-flash value).
     const bossStagger = e.type === 'boss' && e.staggerT > 0;
-    if (e.damageTimer > 0 && !bossStagger) { e.damageTimer -= dt; e.mesh.material.emissiveIntensity = 2.2; e.mesh.scale.setScalar((e.baseScale || 1) * 1.15); }
-    else if (!bossStagger && !(e.type === 'exploder' && e.fuse >= 0) && !(e.type === 'wasp' && e.waspState === 'telegraph') && !(e.type === 'bulwark' && e.bwState === 'windup') && !(e.type === 'shooter' && e.charge > 0)) { e.mesh.material.emissiveIntensity = 0.9; e.mesh.scale.setScalar(e.baseScale || 1); }
+    if (e.damageTimer > 0 && !bossStagger) { e.damageTimer -= dt; e.vis.flash(1); }
+    else if (!bossStagger && !(e.type === 'exploder' && e.fuse >= 0) && !(e.type === 'wasp' && e.waspState === 'telegraph') && !(e.type === 'bulwark' && e.bwState === 'windup') && !(e.type === 'shooter' && e.charge > 0)) e.vis.flash(0);
     // Item 49: the boss materializes white-hot and cools to its normal glow. Written after
     // the block above so it wins over both the damage flash and the per-frame reset,
     // instead of adding a sixth clause to that condition. Dies with the enemy record.
-    if (e.introT > 0) { e.introT -= dt; e.mesh.material.emissiveIntensity = 0.9 + 5 * Math.max(0, e.introT) / BOSS_MAT_T; }
+    if (e.introT > 0) { e.introT -= dt; e.vis.setState('intro', e.introT); }
 
     if ((e.type === 'chaser' || e.type === 'boss' || e.type === 'splitter') && dist < e.radius + player.radius + 0.4) {
       if (!e._cool || t - e._cool > 0.6) {
