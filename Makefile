@@ -56,7 +56,7 @@ playtest:
 #
 # One target per file, so the types build side by side (each is its own Blender process).
 # `--python-exit-code` because Blender otherwise exits 0 on a script that threw.
-MODELS = chaser.v1 shooter.v1 exploder.v1 wasp.v1 bulwark.v1 splitter.v1 mini.v1 siege_mini.v1
+MODELS = chaser.v1 shooter.v1 exploder.v1 wasp.v1 bulwark.v1 splitter.v1 mini.v1 siege_mini.v1 boss.v1 artillery.v1
 models:
 	@mkdir -p assets .playtest
 	@$(MAKE) -s -j4 $(MODELS:%=model-%)

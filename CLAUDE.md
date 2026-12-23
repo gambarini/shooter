@@ -189,11 +189,13 @@ fan-outs. `.claude/skills/roadmap-item/SKILL.md` owns the modes and what each on
     lit, flashing, elite-tinted shell), `core`, `glow`, and for the bulwark's shield `plate`
     and `plate_glow`. Every mesh uses one of them. No textures or images: GLTFLoader
     turns them into `blob:` URLs, which the CSP refuses.
-  - Clips named after states — `idle`, `move`, `windup`, `attack`, `stagger`, `death` — a
-    type authors the ones it has. The game scrubs them by its own clocks, never free-plays
+  - Clips named after states — `idle`, `move`, `windup`, `attack`, `stagger`, `death`, and a
+    boss's `intro` — a type authors the ones it has. `death` plays only for a type with a
+    `deathT` in `MODEL_LOOK` (the bosses). The game scrubs them by its own clocks, never free-plays
     them. Clips own every part's transform; code writes only the root's and the materials.
     Rigid-part (node) animation, no skinning, for anything that is not a boss.
-  - ~1–3k tris in 3–5 meshes: every mesh is a draw call per enemy. No lights or
+  - ~1–3k tris in 3–5 meshes: every mesh is a draw call per enemy (a boss, being alone, may
+    spend about a dozen). No lights or
     cameras (stripped on load regardless: the point-light budget).
   - Plain `.glb` plus `KHR_mesh_quantization` only. Draco, Meshopt and KTX2 need wasm and
     workers, which is a CSP change.

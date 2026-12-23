@@ -228,7 +228,7 @@ try {
   ctx.check('boot: test API published', version === 1, `__probe.version=${version}`);
   if (version !== 1) throw new Error('window.__probe is missing or a different version');
 
-  // Items 102, 103 — every grunt wears a glTF model, and a load that fails falls back to
+  // Items 102–104 — every enemy wears a glTF model, and a load that fails falls back to
   // the primitives so a player still gets a game. That fallback is exactly what must never
   // pass here: a green run on the primitives would be testing the wrong look. The clip
   // names are the asset contract (CLAUDE.md, "glTF assets"), held here so an art swap that
@@ -238,11 +238,13 @@ try {
     exploder: ['move', 'windup', 'death'], wasp: ['move', 'windup', 'attack', 'death'],
     bulwark: ['move', 'windup', 'attack', 'stagger', 'death'], splitter: ['move', 'attack', 'death'],
     mini: ['move', 'attack', 'death'], siegeMini: ['move', 'attack', 'death'],
+    boss: ['idle', 'intro', 'windup', 'attack', 'stagger', 'death'],
+    artillery: ['idle', 'intro', 'windup', 'attack', 'stagger', 'death'],
   };
   const types = (await cdp.eval('return window.__probe.assets || null;'))?.types;
   if (types) {
     const notGlb = Object.keys(CLIPS).filter(k => types[k]?.look !== 'glb');
-    ctx.check('boot: every grunt model loaded from its .glb (no primitive fallback)', !notGlb.length,
+    ctx.check('boot: every enemy model loaded from its .glb (no primitive fallback)', !notGlb.length,
               notGlb.length ? notGlb.map(k => `${k}=${types[k]?.look}`).join(' ') : Object.keys(CLIPS).join(' '));
     const missing = Object.entries(CLIPS).flatMap(([k, want]) => want.filter(c => !types[k]?.clips.includes(c)).map(c => `${k}.${c}`));
     ctx.check('boot: every model carries its contract clips', !missing.length, missing.join(' '));

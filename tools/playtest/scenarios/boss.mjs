@@ -21,6 +21,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { SNAPSHOT, conservationViolations, resetDiff, gpuAccounted } from '../probes.mjs';
+
 const OUT = join(resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..'), '.playtest');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -491,4 +493,39 @@ export default async function boss(ctx) {
   s = await status();
   ctx.check('minis still deploy on a real wave 10, with its own spawns in the arena',
             s.minis >= 2 && crowd > 6, `${s.minis} minis with ${s.enemies} enemies alive (peak ${crowd})`);
+
+  // ------------------------------------------------------------------ both bosses, twice over
+  // Item 104: a boss is a pooled model with a light and a death clip that outlives its enemy
+  // record, so it has three new things to leave behind. Two identical runs, each fighting
+  // BOTH bosses through a volley, the phase change and the kill, and each restarted inside
+  // the second death clip. Restart and snapshot share one turn, as in `chaos`.
+  const bossRun = async () => {
+    let clips = 0;
+    for (const n of [5, 10]) {
+      await enterWave(n);
+      // One enemy forever pending: an emptied wave would open the upgrade cards on the kill.
+      await ctx.eval(`const p = window.__probe; p.state.toSpawn = 1; p.state.spawnTimer = 1e9; return true;`);
+      await ctx.waitFor(`(p => p.live.enemyShots.length + p.live.mortarMarks.length)(window.__probe)`,
+                        { timeout: 30_000, poll: 50, label: `the wave-${n} boss to fire` });
+      await ctx.eval(`const p = window.__probe, b = p.enemies.find(e => e.type === 'boss');
+        p.fn.damageEnemy(b, b.hp - b.maxHp * 0.45); return true;`);
+      await ctx.waitFor(`(window.__probe.enemies.find(e => e.type === 'boss') || {}).staggerT <= 0`,
+                        { timeout: 20_000, poll: 50, label: `the wave-${n} stagger to end` });
+      clips += await ctx.eval(`const p = window.__probe;
+        p.fn.damageEnemy(p.enemies.find(e => e.type === 'boss'), 1e9); return p.live.dying.length;`);
+      if (n === 5) await ctx.waitFor('window.__probe.live.dying.length === 0', { timeout: 10_000, poll: 50, label: 'the death clip to end' });
+    }
+    const r = await ctx.eval(`const p = window.__probe, dying = p.live.dying.length;
+      p.fn.startGame(); const snap = (() => {${SNAPSHOT}})(); return { dying, snap };`);
+    return { clips, dying: r.dying, snap: r.snap };
+  };
+  const run1 = await bossRun(), run2 = await bossRun();
+  ctx.check('both bosses play a death clip in a fresh run and after a restart', run1.clips === 2 && run2.clips === 2,
+            `${run1.clips} then ${run2.clips} clips`);
+  ctx.check('both restarts landed inside a death clip', run1.dying === 1 && run2.dying === 1, `${run1.dying}, ${run2.dying} dying`);
+  const diffs = resetDiff(run1.snap, run2.snap), lost = conservationViolations(run1.snap, run2.snap), gpu = gpuAccounted(run1.snap, run2.snap);
+  ctx.check('two boss runs leak no state', !diffs.length, diffs.slice(0, 5).map(d => `${d.key}: ${d.first} → ${d.second}`).join('; '));
+  ctx.check('two boss runs drop no pooled object', !lost.length, lost.join('; '));
+  ctx.check('two boss runs leak no GPU resources', !gpu.over.length,
+            gpu.over.join('; ') || `${run2.snap.gpu.geometries} geometries and ${run2.snap.gpu.textures} textures all reachable`);
 }

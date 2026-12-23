@@ -32,6 +32,16 @@ const SHOTS = [
   ['splitter', 'far', '', 14], ['splitter', 'move', 'e.bob = 0.01;'], ['splitter', 'open', 'e.bob = 1.8;'], ['splitter', 'attack', bite],
   ['mini', 'far', '', 14], ['mini', 'move', ''], ['mini', 'attack', bite],
   ['siegeMini', 'far', '', 14], ['siegeMini', 'move', ''], ['siegeMini', 'attack', bite],
+  ...['boss', 'artillery'].flatMap(k => [
+    [k, 'far', '', 30], [k, 'idle', '', 14], [k, 'intro', 'e.introT = 0.24;', 14],
+    [k, 'windup-half', 'e.fireCD = 0.25;', 14], [k, 'windup-full', 'e.fireCD = 0.01;', 14],
+    [k, 'attack', k === 'boss' ? 'e._shot = p.state.time - 0.09;' : 'e.volleyT = 0.28;', 14],
+    [k, 'flash', 'e.damageTimer = 0.1;', 14],
+    [k, 'stagger', 'e.phase = 2; e.vis.tint(0xffffff); e.staggerT = 0.7;', 14],
+    [k, 'stagger-end', 'e.phase = 2; e.vis.tint(0xffffff); e.staggerT = 0.17;', 14],
+    [k, 'enraged', `e.phase = 2; e.vis.tint(${k === 'boss' ? '0xff2020' : '0xff4d00'}); e.vis.setState('enraged');`, 14],
+    [k, 'death-early', `e.vis.setState('death', 0.2);`, 14, 0, true], [k, 'death-mid', `e.vis.setState('death', 0.5);`, 14, 0, true],
+  ]),
 ];
 
 export default async function lookdev(ctx) {
@@ -43,13 +53,16 @@ export default async function lookdev(ctx) {
   const vp = await ctx.eval('return { w: innerWidth, h: innerHeight };');
   mkdirSync(OUT, { recursive: true });
   const subject = {};
-  for (const [kind, state, set, dist = 6, yaw = 0] of SHOTS) {
+  for (const [kind, state, set, dist = 6, yaw = 0, dead = false] of SHOTS) {
     subject[kind] ??= await ctx.eval(`return (async () => {
       (window.__subjects ??= {})['${kind}'] = await window.__stage.spawn('${kind}'); return true; })();`, { awaitPromise: true });
     await ctx.eval(`return (async () => { const p = window.__probe, S = window.__stage, e = window.__subjects['${kind}'];
+      // A death shot takes its subject out of the enemy list, or update(dt) would pose it alive again.
+      for (const o of Object.values(window.__subjects)) if (!p.enemies.includes(o)) p.enemies.push(o);
       S.clear(); S.hideFx();
-      Object.assign(e, { fuse: -1, fireCD: 5, damageTimer: 0, _cool: undefined, _shot: undefined, _plateFlash: 0, bob: 0.9,
+      Object.assign(e, { fuse: -1, fireCD: 5, damageTimer: 0, _cool: undefined, _shot: undefined, _plateFlash: 0, bob: 0.9, staggerT: 0, volleyT: 0, introT: 0,
                          waspState: 'orbit', waspT: 5, bwState: 'walk', bwT: 5, shieldUp: e.type === 'bulwark' });
+      if (e.type === 'boss') e.vis.reuse(e.color, 1);
       let y = 1.7;
       S.put(e, ${AT[0]}, ${AT[1]}, ${yaw});
       p.player.pos.x = ${AT[0]}; p.player.pos.z = ${AT[1]} + ${dist}; p.player.vel.set(0, 0, 0); p.state.shake = 0;
@@ -58,11 +71,12 @@ export default async function lookdev(ctx) {
       await S.frames(2);
       p.lookAt(e.mesh.position.x, e.mesh.position.y, e.mesh.position.z);
       await S.frames(3);
+      ${dead ? `p.enemies.splice(p.enemies.indexOf(e), 1); ${set} await S.frames(2);` : ''}
       return true; })();`, { awaitPromise: true });
     const side = Math.round(vp.h * (dist > 10 ? 0.45 : 0.7));
     const s = await ctx.send('Page.captureScreenshot', { format: 'png',
       clip: { x: (vp.w - side) / 2, y: (vp.h - side) / 2, width: side, height: side, scale: 420 / side } });
     writeFileSync(join(OUT, `lookdev-${kind}-${state}.png`), Buffer.from(s.data, 'base64'));
   }
-  ctx.check('lookdev: photographed every grunt model', true, `${SHOTS.length} views → .playtest/lookdev-*.png`);
+  ctx.check('lookdev: photographed every enemy model', true, `${SHOTS.length} views → .playtest/lookdev-*.png`);
 }

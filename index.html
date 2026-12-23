@@ -2299,6 +2299,7 @@ function disposeEnemy(e) { e.vis.dispose(); }
 //                          time `t` for strobes. This is the contract 102 maps animation
 //                          clips onto, so a clip can never drift from its telegraph.
 //   tint(hex)              repaint the hull's glow (the boss enrage).
+//   die()                  the enemy was killed: let go of the look, now or after a death clip.
 //   idle(dt, bob, spin)    bob + spin/tumble for everything that does not fly.
 //
 // Every method mutates in place: they run per enemy per frame inside update(dt).
@@ -2331,6 +2332,8 @@ class EnemyVisual {
     r.rotation.y += spin * dt * 2;
     if (this.tumble) r.rotation.x += spin * dt;
   }
+  // The kill. A look with a death clip outlives its enemy by it (GltfVisual); this one is gone.
+  die() { this.dispose(); }
   // Free the per-enemy materials, plus each part's unique geometry; the light goes with the root.
   dispose() {
     scene.remove(this.root);
@@ -2391,9 +2394,9 @@ const enemyHull = (geo, color, emissive, ei = 0.9, metalness = 0.4, roughness = 
   new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, emissive, emissiveIntensity: ei, metalness, roughness, flatShading: true }));
 const enemyCore = (r, color, seg = 8) => new THREE.Mesh(new THREE.SphereGeometry(r, seg, seg), new THREE.MeshBasicMaterial({ color }));
 // ---------------------------------------------------------------------------
-// glTF models (items 102, 103) — a type's look loaded from assets/ instead of built from
+// glTF models (items 102, 103, 104) — a type's look loaded from assets/ instead of built from
 // primitives. What a file must be is CLAUDE.md's "glTF assets" contract; this is the
-// loading half. Every grunt type wears one; the bosses stay primitive until 104.
+// loading half. Every type wears one, the two bosses included.
 //
 //   • Loaded once at boot, and a run cannot start until every load settles
 //     (`assets.settled` — the title's ENTER ARENA reads LOADING until then). A failed load
@@ -2422,6 +2425,7 @@ const MODEL_URL = {
   chaser: 'assets/chaser.v1.glb', shooter: 'assets/shooter.v1.glb', exploder: 'assets/exploder.v1.glb',
   wasp: 'assets/wasp.v1.glb', bulwark: 'assets/bulwark.v1.glb', splitter: 'assets/splitter.v1.glb',
   mini: 'assets/mini.v1.glb', siegeMini: 'assets/siege_mini.v1.glb',
+  boss: 'assets/boss.v1.glb', artillery: 'assets/artillery.v1.glb',
 };
 const MODEL_TYPES = Object.keys(MODEL_URL);
 const models = {}, assets = { settled: false }, visPool = {}, visLive = {};
@@ -2432,14 +2436,23 @@ for (const k of MODEL_TYPES) {
 }
 // The primitive cores' exact volumes: the grunts', and the minis'.
 const CRIT_GEO = new THREE.SphereGeometry(0.45, 8, 8), MINI_CRIT_GEO = new THREE.SphereGeometry(0.22, 8, 8);
-SHARED_ENEMY_GEO.add(CRIT_GEO).add(MINI_CRIT_GEO);
+const BOSS_CRIT_GEO = new THREE.SphereGeometry(1.2, 12, 12), ARTILLERY_CRIT_GEO = new THREE.SphereGeometry(0.85, 12, 12);
+for (const g of [CRIT_GEO, MINI_CRIT_GEO, BOSS_CRIT_GEO, ARTILLERY_CRIT_GEO]) SHARED_ENEMY_GEO.add(g);
 const HIT_PROXY_MAT = new THREE.MeshBasicMaterial({ visible: false });   // raycastable, never drawn
 // A model's hull rests far darker than a primitive's: at REST_EI the whole hull blooms to
 // one flat shape and the parts that make the silhouette (the glow-slot edge lines, the core
 // eyes) vanish into it. Dark hull, bright parts. The hit flash still goes to HIT_EI.
 const MODEL_HULL_EI = 0.28;
+const BOSS_LIGHT = 1.4;
 const CONTACT_CD = 0.6;      // seconds between a melee enemy's contact hits — also the bite clip
 const SHOT_RECOIL_T = 0.25;  // seconds of a shooter's recoil clip after it fires (look only)
+// Item 104 — the bosses' look clocks. The windups are the tail of a reload (`fireCD`) that
+// already existed, so nothing fires earlier or later than it did as a primitive.
+const BOSS_WINDUP_T = 0.5, ART_WINDUP_T = 0.6;
+const BOSS_RECOIL_T = 0.35;  // the melee boss snapping shut after a volley (look only)
+const VOLLEY_T = 0.35;       // the artillery's volley tell, and its crit window: the sight's volume swells with it
+const BOSS_STAGGER_T = 1.0;  // the phase-2 freeze
+const BOSS_KILL_T = 0.9;     // real seconds: the boss-kill slow-mo, and the death clip played across it
 const PLATE_HUE = 0xffb347, PLATE_EI = 0.35;   // the bulwark plate's amber, and its resting glow as a model
 class GltfVisual extends EnemyVisual {
   constructor(type, src) {
@@ -2460,8 +2473,14 @@ class GltfVisual extends EnemyVisual {
     model.traverse(o => { if (o.isMesh) o.material = slots[o.material.name] || slots.hull; });
     super({ body, core, model, hit: new THREE.Mesh(look.hit, HIT_PROXY_MAT), crit: new THREE.Mesh(look.crit || CRIT_GEO, HIT_PROXY_MAT),
             restY: look.restY, bobAmp: look.bobAmp, spins: false, states: look.states });
-    this.crit.position.z = look.critZ || 0;
-    this.type = type; this.coreHue = look.core;
+    this.crit.position.set(0, look.critY || 0, look.critZ || 0);
+    this.type = type; this.coreHue = look.core; this.coreRest = 0;
+    this.deathT = look.deathT || 0; this.dieT = 0;
+    // A boss casts a shadow and carries the one light the budget grants it. The light is
+    // code's, one per slot: anything in the file was stripped on load.
+    if (look.shadow) model.traverse(o => { if (o.isMesh && o.material === slots.hull) o.castShadow = true; });
+    this.light = look.light ? new THREE.PointLight(look.light, BOSS_LIGHT, 26) : null;
+    if (this.light) this.root.add(this.light);
     this.restEI = MODEL_HULL_EI;
     this.glow = slots.glow; this.plate = slots.plate || null; this.plateGlow = slots.plate_glow || null;
     this.mixer = new THREE.AnimationMixer(model);
@@ -2473,12 +2492,16 @@ class GltfVisual extends EnemyVisual {
   reuse(tint, scale) {
     this.hue = tint; this.base = scale;
     this.body.material.emissive.setHex(tint); this.body.material.emissiveIntensity = this.restEI;
-    this.core.material.color.setHex(this.coreHue || tint); this.glow.color.setHex(tint);
+    this.coreRest = this.coreHue || tint;
+    this.core.material.color.setHex(this.coreRest); this.glow.color.setHex(tint);
     if (this.plate) this.plateLit(0);
+    if (this.light) this.light.intensity = BOSS_LIGHT;
+    this.crit.scale.setScalar(1);
     this.root.rotation.set(0, 0, 0); this.root.scale.setScalar(scale);
-    this.play('move', 0);
+    this.play(this.clips.move ? 'move' : 'idle', 0);
     return this;
   }
+  tint(hex) { super.tint(hex); this.hue = hex; this.glow.color.setHex(hex); }
   // Pose clip `name` at `time` seconds (wrapped), every other clip at zero weight.
   // A clip the file lacks poses nothing, which is the rest pose.
   play(name, time) {
@@ -2500,11 +2523,30 @@ class GltfVisual extends EnemyVisual {
     this.plateGlow.color.setHex(PLATE_HUE);
     if (k < 0) this.plateGlow.color.multiplyScalar(0.12); else this.plateGlow.color.lerp(WHITE, Math.min(1, k));
   }
-  // A kill returns the slot instead of freeing it: materials and mixer live with the slot.
+  // Killed: a look with a `deathT` stays where it fell and plays `death` across it, in the
+  // `dying` list and out of `enemies`, so it has no hitbox, no AI and no contact damage.
+  die() {
+    if (!this.deathT) { this.dispose(); return; }
+    this.dieT = this.deathT; this.root.scale.setScalar(this.base);
+    this.setState('death', 0);
+    dying.push(this);
+  }
+  // A slot goes back to its pool instead of being freed: materials and mixer live with it.
   dispose() {
     scene.remove(this.root);
     const live = visLive[this.type], i = live.indexOf(this); if (i >= 0) live.splice(i, 1);
     visPool[this.type].push(this);
+  }
+}
+// Item 104 — looks playing their death clip. Real seconds, driven from animate() beside the
+// slow-mo they are timed to; a pause holds them, and resetGame hands every slot back.
+const dying = [];
+function updateDying(raw) {
+  for (let i = dying.length - 1; i >= 0; i--) {
+    const v = dying[i];
+    v.dieT -= raw;
+    if (v.dieT > 0) v.setState('death', 1 - v.dieT / v.deathT);
+    else { dying.splice(i, 1); v.dispose(); }
   }
 }
 // The per-type states of a model. They take the calls the primitive tables take, and the
@@ -2551,6 +2593,36 @@ const BULWARK_MODEL_STATES = {
   stagger: (v, p) => { v.plateLit(-1); v.scrub('stagger', p); },
   block: (v, k) => v.plateLit(k),
 };
+// Both bosses. `idle` runs whenever nothing else does and puts the colours back, so each
+// later state in the same frame only says what it changes. The tell is the pose plus the
+// core and outline burning to white; the hull stays dark so a windup is not a hit flash.
+const bossHeat = (v, k) => { v.core.material.color.setHex(v.coreRest).lerp(WHITE, k); v.glow.color.setHex(v.hue).lerp(WHITE, k * 0.6); };
+const BOSS_MODEL_STATES = {
+  idle: (v, yaw, clock) => { v.root.rotation.y = yaw; bossHeat(v, 0); v.play('idle', clock); },
+  windup: (v, p) => { bossHeat(v, Math.max(0, Math.min(1, p))); v.scrub('windup', p); },
+  attack: (v, p) => { bossHeat(v, 1 - p); v.scrub('attack', p); },
+  // k = seconds left of the artillery's volley. Its crit volume swells as the primitive's did.
+  volley: (v, k) => { v.crit.scale.setScalar(1 + k * 2.4); if (k > 0) BOSS_MODEL_STATES.attack(v, 1 - k / VOLLEY_T); },
+  stagger: (v, left, t) => {
+    const f = 0.5 + Math.sin(t * 30) * 0.5;
+    v.body.material.emissiveIntensity = 0.1 + f * 0.3;   // white blooms hard: the broken pose reads in the strobe's dark half
+    v.glow.color.setHex(0xffffff).multiplyScalar(0.35 + f * 0.65);
+    v.scrub('stagger', 1 - left / BOSS_STAGGER_T);
+  },
+  enraged: v => { v.coreRest = 0xffffff; },
+  intro: (v, left) => {
+    v.body.material.emissiveIntensity = v.restEI + 1.6 * Math.max(0, left) / BOSS_MAT_T;
+    v.scrub('intro', 1 - left / BOSS_MAT_T);
+  },
+  death: (v, p) => {
+    const k = 1 - p;
+    v.body.material.emissiveIntensity = v.restEI + 1.6 * k * k;
+    v.core.material.color.setHex(0xffffff).multiplyScalar(k);
+    v.glow.color.setHex(v.hue).lerp(WHITE, k * k).multiplyScalar(0.25 + 0.75 * k);
+    v.light.intensity = BOSS_LIGHT * k;
+    v.scrub('death', p);
+  },
+};
 // What each type's model is hung on: `hit` / `crit` / `critZ` are the primitive's volumes,
 // `core` a fixed core colour (else it takes the tint), `prewarm` the slots built at load —
 // about the most of that type a late wave puts on screen; past it the pool just grows.
@@ -2563,6 +2635,11 @@ const MODEL_LOOK = {
   splitter:  { hull: 0x07140f, core: 0x8aff3a, hit: splitterGeo, restY: 1.9, states: MELEE_MODEL_STATES, prewarm: 8 },
   mini:      { hull: 0x07140f, core: 0x8aff3a, hit: miniGeo, crit: MINI_CRIT_GEO, restY: 1.0, states: MELEE_MODEL_STATES, prewarm: 12 },
   siegeMini: { hull: 0x1a0d00, core: 0xffe23a, hit: siegeMiniGeo, crit: MINI_CRIT_GEO, restY: 1.0, states: MELEE_MODEL_STATES, prewarm: 9 },
+  // Item 104 — one slot each: a boss is alone, and a second one alive just grows the pool.
+  boss:      { hull: 0x2a0018, core: 0xffe23a, hit: bossGeo, crit: BOSS_CRIT_GEO, restY: 3.2, states: BOSS_MODEL_STATES, prewarm: 1,
+               shadow: true, light: 0xff2e88, deathT: BOSS_KILL_T },
+  artillery: { hull: 0x2a1400, core: 0xffe23a, hit: artilleryGeo, crit: ARTILLERY_CRIT_GEO, critY: 1.5, restY: 2.4, states: BOSS_MODEL_STATES, prewarm: 1,
+               shadow: true, light: 0xff8c14, deathT: BOSS_KILL_T },
 };
 // A type's pooled model, or null when its load fell back and the factory builds primitives.
 function acquireVisual(type, tint, scale) {
@@ -2600,7 +2677,7 @@ function loadModels() {
 }
 
 // One factory per look. `tint` is the hull glow (elite-blended for regulars), `scale`
-// the elite size. A grunt's model when it loaded, else its primitives. Factories draw no Math.random: the spawn functions' roll order is what
+// the elite size. The type's model when it loaded, else its primitives. Factories draw no Math.random: the spawn functions' roll order is what
 // `--seed` and the `ab` lineup depend on.
 const ENEMY_VISUALS = {
   chaser:   (tint, scale) => acquireVisual('chaser', tint, scale) || new EnemyVisual({ body: enemyHull(chaserGeo, 0x1a0a16, tint), core: enemyCore(0.45, tint), base: scale, hue: tint }),
@@ -2628,6 +2705,8 @@ const ENEMY_VISUALS = {
   mini:      () => acquireVisual('mini', 0x1fffc3, 1) || new EnemyVisual({ body: enemyHull(miniGeo, 0x07140f, 0x1fffc3), core: enemyCore(0.22, 0x8aff3a), hue: 0x1fffc3, restY: 1.0 }),
   siegeMini: () => acquireVisual('siegeMini', ART_HUE, 1) || new EnemyVisual({ body: enemyHull(siegeMiniGeo, 0x1a0d00, ART_HUE), core: enemyCore(0.22, 0xffe23a), hue: ART_HUE, restY: 1.0 }),
   boss: hue => {
+    const m = acquireVisual('boss', hue, 1);
+    if (m) return m;
     const v = new EnemyVisual({ body: enemyHull(bossGeo, 0x2a0018, hue, 1.0, 0.5, 0.25), core: enemyCore(1.2, 0xffe23a, 12),
                                 hue, restY: 3.2, states: BOSS_STATES });
     v.body.castShadow = true;
@@ -2637,6 +2716,8 @@ const ENEMY_VISUALS = {
   // Item 45 — a broad eight-sided siege hull, a squat turret and two raised barrels. It
   // tracks in yaw only (no tumble), so the turret stays up and the barrels keep pointing at the sky.
   artillery: hue => {
+    const m = acquireVisual('artillery', hue, 1);
+    if (m) return m;
     const body = enemyHull(artilleryGeo, 0x2a1400, hue, 1.0, 0.5, 0.25);
     const core = enemyCore(0.85, 0xffe23a, 12);
     const v = new EnemyVisual({ body, core, hue, restY: ART_Y, tumble: false, states: BOSS_STATES });
@@ -2931,7 +3012,7 @@ function spawnBoss(wave) {
 // (speed +40%, fireCD 1.8, 7-shot volleys alternating with 12-shot rings).
 let enrageTO;
 function bossEnrage(e) {
-  e.phase = 2; e.staggerT = 1.0;
+  e.phase = 2; e.staggerT = BOSS_STAGGER_T;
   e.vis.tint(0xffffff);
   sfx.explode();
   state.shake = Math.min(0.8, state.shake + 0.5);
@@ -3483,12 +3564,12 @@ function killEnemy(enemy, kw, kdist, src) {
   burst(enemy.mesh.position, enemy.color, isBoss ? 60 : 26, isBoss ? 28 : 20, isBoss ? 0.32 : 0.22);
   emitRipple(enemy.mesh.position.x, enemy.mesh.position.z, isBoss ? 1.8 : 1.0);
   spawnDeathVFX(enemy.mesh.position, enemy.color, isBoss, enemy.mini);
-  disposeEnemy(enemy);
+  enemy.vis.die();
   const idx = enemies.indexOf(enemy); if (idx >= 0) enemies.splice(idx, 1);
   sfx.kill(1 + Math.min(state.combo - 1, 12) * 0.06);
   // Item 45: the shells belong to the boss. Leave them and their fuses freeze under the
   // upgrade screen, then thaw and detonate on the player in the wave after the kill.
-  if (isBoss) { sfx.explode(); state.shake = Math.min(0.8, state.shake + 0.6); state.slowmo = 0.9; clearMortarMarks(); }
+  if (isBoss) { sfx.explode(); state.shake = Math.min(0.8, state.shake + 0.6); state.slowmo = BOSS_KILL_T; clearMortarMarks(); }
   state.comboTimer = 3.0; state.combo = Math.min(state.combo + 1, 99);
   state.stats.kills++;
   state.stats.bestCombo = Math.max(state.stats.bestCombo, state.combo);
@@ -3945,6 +4026,7 @@ function update(dt) {
           sfx.charge();
         }
       } else if (e.bossKind === 'artillery') {
+        e.vis.setState('idle', Math.atan2(toP.x, toP.z), e.bob / 3);
         // ARTILLERY: holds a 15–20 unit standoff, repositioning slowly, and attacks the
         // ground rather than the player — a volley of telegraphed circles, one on the
         // player and the rest ringed around them, so standing still is never safe but
@@ -3971,8 +4053,11 @@ function update(dt) {
                             e.bossName + ' BARRAGE');
           }
           sfx.mortar();
-          e.volleyT = 0.35;
+          e.volleyT = VOLLEY_T;
         }
+        // The windup is the reload's own tail, and only in range: out of it the reload runs
+        // past zero and waits, and a tell with no volley behind it would be a lie.
+        if (e.fireCD < ART_WINDUP_T && dist < ART_RANGE) e.vis.setState('windup', 1 - e.fireCD / ART_WINDUP_T);
         e.volleyT = Math.max(0, e.volleyT - dt);
         e.vis.setState('volley', e.volleyT);
         // Minis are the answer to "just kite it forever": pressure that closes the gap
@@ -3994,12 +4079,14 @@ function update(dt) {
       } else {
         // Lumbering approach + periodic radial volley aimed at the player.
         // Phase 2: faster cadence, wider volley, every other shot a full ring.
+        e.vis.setState('idle', Math.atan2(toP.x, toP.z), e.bob / 3);   // before the steering turns toP
         steerAroundObstacles(e, toP, dist);
         e.mesh.position.x += toP.x * e.speed * dt;
         e.mesh.position.z += toP.z * e.speed * dt;
         e.fireCD -= dt;
         if (e.fireCD <= 0) {
           e.fireCD = e.phase === 2 ? 1.8 : 2.6;
+          e._shot = t;
           const ring = e.phase === 2 && (e.volleyAlt = !e.volleyAlt);
           const base = Math.atan2(player.pos.x - e.mesh.position.x, player.pos.z - e.mesh.position.z);
           const spread = e.phase === 2 ? 3 : 2;
@@ -4011,6 +4098,8 @@ function update(dt) {
             spawnEnemyShot(origin, aim, e.bossName + ' VOLLEY');
           }
         }
+        if (e.fireCD < BOSS_WINDUP_T) e.vis.setState('windup', 1 - e.fireCD / BOSS_WINDUP_T);
+        else if (t - e._shot < BOSS_RECOIL_T) e.vis.setState('attack', (t - e._shot) / BOSS_RECOIL_T);
       }
     } else if (e.type === 'exploder' && e.fuse >= 0) {
       // Fuse lit: freeze in place while the visual ramps toward white (EXPLODER_STATES),
@@ -4574,6 +4663,7 @@ function animate() {
   const raw = probe.fixedDt === null ? real : probe.fixedDt;
   let dt = raw;
   if (state.slowmo > 0) { state.slowmo -= raw; dt = raw * 0.3; }   // boss-kill slow-mo
+  if (dying.length && !state.paused) updateDying(raw);             // item 104: the boss death clip
   const slow = state.slowmo > 0;                                   // speed-line overlay (item 27)
   if (slow !== slowmoOn) { slowmoOn = slow; document.body.classList.toggle('slowmo', slow); }
   // Boss intro FOV punch (item 49) — quick push-in, slow settle. Lives here, not in
@@ -4991,6 +5081,7 @@ document.getElementById('resumeBtn').addEventListener('click', resumeGame);
 
 function resetGame() {
   enemies.forEach(disposeEnemy); enemies.length = 0;
+  dying.forEach(v => v.dispose()); dying.length = 0;   // item 104: a restart inside a boss's death clip
   particles.forEach(p => { scene.remove(p.mesh); p.mesh.visible = false; particlePool.push(p.mesh); }); particles.length = 0;
   tracers.forEach(tr => { scene.remove(tr.mesh); tr.mesh.visible = false; tracerPool.push(tr.mesh); }); tracers.length = 0;
   dmgNumbers.forEach(n => { scene.remove(n.sprite); n.sprite.visible = false; dmgNumberPool.push(n.sprite); }); dmgNumbers.length = 0;
@@ -5217,7 +5308,7 @@ window.__probe = {
   get reloading()     { return reloading; },
   // --- pooled entities: every live list and its free list, for the leak probes ---
   live:  { enemies, particles, tracers, dmgNumbers, shockRings, flashes, gibs,
-           trailSegs, waspTrail, rockets, enemyShots, pickups, mortarMarks,
+           trailSegs, waspTrail, rockets, enemyShots, pickups, mortarMarks, dying,
            ...Object.fromEntries(MODEL_TYPES.map(k => [k + 'Vis', visLive[k]])) },
   pools: { particlePool, tracerPool, dmgNumberPool, shockRingPool, flashPool, gibPool,
            trailSegPool, waspTrailPool, rocketPool, enemyShotPool, mortarMarkPool,

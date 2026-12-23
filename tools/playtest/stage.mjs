@@ -10,7 +10,7 @@
 //
 // In the page it leaves `window.__stage`:
 //   await spawn(kind)      a plain enemy of that kind, parked out of sight. The kinds are
-//                          the six regular types plus `mini` and `siegeMini`
+//                          the six regular types plus `mini`, `siegeMini`, `boss` and `artillery`
 //   put(e, x, z, yaw)      bring it in; `clear()` parks everything again
 //   hideFx()               drop the effects staging left behind
 //   frames(n)              let n frozen frames pass
@@ -49,6 +49,14 @@ export const STAGE = wave => `return (async () => { const p = window.__probe;
         const had = new Set(p.enemies), art = p.enemies.find(e => e.bossKind === 'artillery');
         art.miniCD = 0; await frames(2); art.miniCD = 1e9;
         return only(p.enemies.filter(e => e.siege && !had.has(e)));
+      }
+      if (kind === 'boss' || kind === 'artillery') {
+        const had = new Set(p.enemies);
+        p.fn.startWave(kind === 'boss' ? 5 : 10); hold(); p.state.mutator = null;
+        const e = p.enemies.find(e => e.type === 'boss' && !had.has(e));
+        e.fireCD = 1e9; e.miniCD = 1e9; e.introT = 0; p.state.shake = 0; p.state.slowmo = 0;
+        await frames(1);
+        return park(e);
       }
       script = [0.5, ...ROLLS[kind]];
       p.state.toSpawn = 2; p.state.spawnTimer = 0;

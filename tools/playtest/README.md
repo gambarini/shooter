@@ -52,7 +52,8 @@ Before believing any FPS number:
 | **the between-wave reconfigure** | a pillar raised through the player or a live pickup, a mutator floor that outlives its wave, a restart that does not snap back to the wave-1 floor |
 | **card reachability at 1280x700, 844x390 and 1280x950** | a CTA — or the death card's first-timer NAME row — that grew below the fold of its own scroll box, or under the sticky footer; items 47/56/57 all hit this and none of them could fail a run on it |
 | **sticky footer paint, in both states** | a footer band that lets the content behind it stay legible while the card scrolls — or that paints at all on a window where nothing overflows (item 67's property) |
-| **every grunt model follows its state** (item 103) | a telegraph drawn with the wrong clip, and a pooled model that hands the next spawn the white fuse, the dive rotation or the open shield its last wearer died with |
+| **two runs through both bosses** (item 104) | a boss model, its light or its death clip surviving a restart taken while the clip plays |
+| **every enemy model follows its state** (items 103, 104) | a telegraph drawn with the wrong clip, and a pooled model that hands the next spawn the white fuse, the dive rotation or the open shield its last wearer died with |
 | **fresh-page precondition, per scenario** | a scenario that starts from the last one's leftovers instead of its own setup (item 73) |
 | **visual A/B vs a git ref** (opt-in) | a "purely cosmetic" refactor that moved the frame — a MAD score per camera pose against an older build, with the worst tile named — including an enemy lineup (item 101) holding every type, both bosses, the elites and minis in their telegraph states |
 
@@ -173,7 +174,7 @@ and foreshortened to nothing, and its halo ring framed the bloomed hull. `lookde
 photographs each type alone on a frozen stage, in every state a player has to read (charge,
 fuse, dive, stagger...), at play distances: 14 m (where you first see it) and 6 m (the
 dodge). A model that only reads side-on reads nowhere. It asserts nothing; the pictures are
-for the human half. Add a type's shots to its `SHOTS` when its model lands (104).
+for the human half. Add a type's shots to its `SHOTS` when its model lands.
 
 `--save-poses` on `ab` cannot do this job, because its lineup poses frame the whole crowd at
 long range. Also, the pane browser in the desktop app throttles rAF while it is hidden, so
@@ -228,7 +229,7 @@ re-record it with `--save-baseline` rather than loosening the 0.8 tolerance.
     make playtest ARGS="--save-baseline"      record this machine's perf numbers
     make playtest ARGS="--scenario swarm --uncapped"   FPS on a wave-14 SWARM, vsync off
     make playtest ARGS="--scenario mixed --uncapped"   FPS on a fixed crowd of every grunt type
-    make playtest ARGS="--scenario lookdev"   close-ups of every grunt model → .playtest/lookdev-*.png
+    make playtest ARGS="--scenario lookdev"   close-ups of every enemy model → .playtest/lookdev-*.png
     make playtest ARGS="--scenario chaos --run chaos"   own profile and report: can run beside others
     make playtest ARGS="--headless"           SwiftShader: logic and leaks only, FPS meaningless
     make playtest ARGS="--no-sandbox"        drop Chrome's sandbox — CI containers only
@@ -263,7 +264,7 @@ would also wipe the medals, best score and name saved in the profile you kept.
     scenarios/layout.mjs card reachability on short/touch viewports (item 67)
     scenarios/swarm.mjs  FPS on a chaser-heavy wave, for build-vs-build (item 102; opt-in)
     scenarios/mixed.mjs  FPS on a fixed crowd of every grunt type (item 103; opt-in)
-    scenarios/lookdev.mjs close-ups of every grunt model at play distances (items 102, 103; opt-in)
+    scenarios/lookdev.mjs close-ups of every enemy model at play distances (items 102–104; opt-in)
     scenarios/models.mjs each model state posed by its own clip, and clean pool reuse (item 103)
     stage.mjs          a frozen arena to put chosen enemies on, for the last three (item 103)
 
