@@ -2305,6 +2305,7 @@ function disposeEnemy(e) { e.vis.dispose(); }
 // ---------------------------------------------------------------------------
 const REST_EI = 0.9, HIT_EI = 2.2, HIT_SWELL = 1.15;
 const EXPLODER_FUSE = 0.55;   // seconds from ignition to blast
+const WASP_TELEGRAPH_T = 0.6, BULWARK_WINDUP_T = 1.0, BULWARK_CHARGE_T = 0.9, BULWARK_STAGGER_T = 1.5;
 class EnemyVisual {
   constructor({ body, core, hit = body, crit = core, model = null, base = 1, hue, restY = 1.6, bobAmp = 0.3,
                 spins = true, tumble = true, states = {} }) {
@@ -2390,67 +2391,90 @@ const enemyHull = (geo, color, emissive, ei = 0.9, metalness = 0.4, roughness = 
   new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, emissive, emissiveIntensity: ei, metalness, roughness, flatShading: true }));
 const enemyCore = (r, color, seg = 8) => new THREE.Mesh(new THREE.SphereGeometry(r, seg, seg), new THREE.MeshBasicMaterial({ color }));
 // ---------------------------------------------------------------------------
-// glTF models (item 102) — a type's look loaded from assets/ instead of built from
+// glTF models (items 102, 103) — a type's look loaded from assets/ instead of built from
 // primitives. What a file must be is CLAUDE.md's "glTF assets" contract; this is the
-// loading half. The pilot type is CHASER; every other type stays primitive until 103.
+// loading half. Every grunt type wears one; the bosses stay primitive until 104.
 //
-//   • Loaded once at boot, and a run cannot start until the load settles (`assets.settled`
-//     — the title's ENTER ARENA reads LOADING until then). A failed load falls back to the
-//     primitive look so a player behind a broken asset still gets a game; the playtest
-//     refuses that fallback, so it can never be what a green run tested.
-//   • The file's material slots (`hull` / `core` / `glow`) are REPLACED per enemy with the
-//     game's own materials, so the elite tint, the hit flash and the bloom work unchanged.
-//     Lights and cameras in the file are stripped on load (the point-light budget).
+//   • Loaded once at boot, and a run cannot start until every load settles
+//     (`assets.settled` — the title's ENTER ARENA reads LOADING until then). A failed load
+//     falls back to the primitive look for that type, so a player behind a broken asset
+//     still gets a game; the playtest refuses that fallback, so it can never be what a
+//     green run tested.
+//   • The file's material slots (`hull` / `core` / `glow`, plus the bulwark's `plate` /
+//     `plate_glow`) are REPLACED per enemy with the game's own materials, so the elite
+//     tint, the hit flash and the bloom work unchanged. Lights and cameras in the file are
+//     stripped on load (the point-light budget).
 //   • The hitbox is not the art: `hit` and `crit` are invisible proxies on the primitive's
 //     own geometry and core radius, so new art can never move a gameplay number.
-//   • Pooled: one clone per slot, its AnimationMixer and every clipAction built with it, a
-//     kill hands the slot back, and the pool survives restarts (like the particle pool).
-//     update(dt) never clones, builds an action or allocates — it sets weights and times.
+//   • Pooled per type: one clone per slot, its AnimationMixer and every clipAction built
+//     with it, a kill hands the slot back, and the pool survives restarts (like the
+//     particle pool). update(dt) never clones, builds an action or allocates — it sets
+//     weights and times.
 //   • Clips are SCRUBBED, never free-played: each state passes its own clock, so a clip
 //     cannot drift from the gameplay it shows, and a paused game holds the pose.
+//   • Clips own every part's transform; code owns only the root's transform and the
+//     materials. The mixer skips a write whose value has not changed, so a part moved by
+//     hand would stay moved, straight through a pool reuse.
 //   • The loaded geometries are shared by every clone: they join SHARED_ENEMY_GEO, so
 //     dispose never frees them and the GPU census credits them.
 // ---------------------------------------------------------------------------
-const MODEL_URL = { chaser: 'assets/chaser.v1.glb' };
-const models = { chaser: null };                         // { scene, clips } once loaded
-const assets = { settled: false, chaser: 'loading' };    // 'loading' | 'glb' | 'fallback'
-const CHASER_CRIT_GEO = new THREE.SphereGeometry(0.45, 8, 8);   // the primitive core's exact volume
-SHARED_ENEMY_GEO.add(CHASER_CRIT_GEO);
+const MODEL_URL = {
+  chaser: 'assets/chaser.v1.glb', shooter: 'assets/shooter.v1.glb', exploder: 'assets/exploder.v1.glb',
+  wasp: 'assets/wasp.v1.glb', bulwark: 'assets/bulwark.v1.glb', splitter: 'assets/splitter.v1.glb',
+  mini: 'assets/mini.v1.glb', siegeMini: 'assets/siege_mini.v1.glb',
+};
+const MODEL_TYPES = Object.keys(MODEL_URL);
+const models = {}, assets = { settled: false }, visPool = {}, visLive = {};
+for (const k of MODEL_TYPES) {
+  models[k] = null;           // { scene, clips } once loaded
+  assets[k] = 'loading';      // 'loading' | 'glb' | 'fallback'
+  visPool[k] = []; visLive[k] = [];
+}
+// The primitive cores' exact volumes: the grunts', and the minis'.
+const CRIT_GEO = new THREE.SphereGeometry(0.45, 8, 8), MINI_CRIT_GEO = new THREE.SphereGeometry(0.22, 8, 8);
+SHARED_ENEMY_GEO.add(CRIT_GEO).add(MINI_CRIT_GEO);
 const HIT_PROXY_MAT = new THREE.MeshBasicMaterial({ visible: false });   // raycastable, never drawn
-const CHASER_PREWARM = 32;   // a wave-14 SWARM peaks in the mid-20s on screen
-const chaserVisPool = [], chaserVisLive = [];
 // A model's hull rests far darker than a primitive's: at REST_EI the whole hull blooms to
 // one flat shape and the parts that make the silhouette (the glow-slot edge lines, the core
 // eyes) vanish into it. Dark hull, bright parts. The hit flash still goes to HIT_EI.
 const MODEL_HULL_EI = 0.28;
-const CONTACT_CD = 0.6;      // seconds between a melee enemy's contact hits — also the chaser's bite clip
+const CONTACT_CD = 0.6;      // seconds between a melee enemy's contact hits — also the bite clip
+const SHOT_RECOIL_T = 0.25;  // seconds of a shooter's recoil clip after it fires (look only)
+const PLATE_HUE = 0xffb347, PLATE_EI = 0.35;   // the bulwark plate's amber, and its resting glow as a model
 class GltfVisual extends EnemyVisual {
-  constructor(src) {
-    const model = cloneSkinned(src.scene);
-    const hull = new THREE.MeshStandardMaterial({ color: 0x1a0a16, emissive: 0xffffff, emissiveIntensity: MODEL_HULL_EI,
-                                                  metalness: 0.4, roughness: 0.3, flatShading: true });
-    const coreMat = new THREE.MeshBasicMaterial(), glowMat = new THREE.MeshBasicMaterial();
+  constructor(type, src) {
+    const look = MODEL_LOOK[type], model = cloneSkinned(src.scene);
+    const lit = (color, emissive, ei, metalness) =>
+      new THREE.MeshStandardMaterial({ color, emissive, emissiveIntensity: ei, metalness, roughness: 0.3, flatShading: true });
+    const slots = { hull: lit(look.hull, 0xffffff, MODEL_HULL_EI, 0.4), core: new THREE.MeshBasicMaterial(), glow: new THREE.MeshBasicMaterial() };
     let body = null, core = null;
     model.traverse(o => {
       if (!o.isMesh) return;
       const slot = o.material.name;
-      o.material = slot === 'core' ? coreMat : slot === 'glow' ? glowMat : hull;
+      if (slot === 'plate' && !slots.plate) {
+        slots.plate = lit(0x1a0d02, PLATE_HUE, PLATE_EI, 0.6); slots.plate_glow = new THREE.MeshBasicMaterial({ color: PLATE_HUE });
+      }
       if (slot === 'core') core = o; else if (slot === 'hull' && !body) body = o;
     });
     if (!body || !core) throw new Error('glTF model has no hull or core slot');
-    super({ body, core, model, hit: new THREE.Mesh(chaserGeo, HIT_PROXY_MAT), crit: new THREE.Mesh(CHASER_CRIT_GEO, HIT_PROXY_MAT),
-            spins: false, states: CHASER_STATES });
+    model.traverse(o => { if (o.isMesh) o.material = slots[o.material.name] || slots.hull; });
+    super({ body, core, model, hit: new THREE.Mesh(look.hit, HIT_PROXY_MAT), crit: new THREE.Mesh(look.crit || CRIT_GEO, HIT_PROXY_MAT),
+            restY: look.restY, bobAmp: look.bobAmp, spins: false, states: look.states });
+    this.crit.position.z = look.critZ || 0;
+    this.type = type; this.coreHue = look.core;
     this.restEI = MODEL_HULL_EI;
-    this.glow = glowMat;
+    this.glow = slots.glow; this.plate = slots.plate || null; this.plateGlow = slots.plate_glow || null;
     this.mixer = new THREE.AnimationMixer(model);
     this.clips = {};
     for (const c of src.clips) { const a = this.mixer.clipAction(c); a.play(); a.setEffectiveWeight(0); this.clips[c.name] = a; }
   }
-  // Make a pooled slot this spawn's enemy: reset everything a dead one could still carry.
+  // Make a pooled slot this spawn's enemy: reset everything a dead one could still carry —
+  // it may have died mid-fuse (whitened), mid-dive (rotated) or mid-stagger (plate dark).
   reuse(tint, scale) {
     this.hue = tint; this.base = scale;
     this.body.material.emissive.setHex(tint); this.body.material.emissiveIntensity = this.restEI;
-    this.core.material.color.setHex(tint); this.glow.color.setHex(tint);
+    this.core.material.color.setHex(this.coreHue || tint); this.glow.color.setHex(tint);
+    if (this.plate) this.plateLit(0);
     this.root.rotation.set(0, 0, 0); this.root.scale.setScalar(scale);
     this.play('move', 0);
     return this;
@@ -2463,62 +2487,133 @@ class GltfVisual extends EnemyVisual {
     if (a) a.time = time % a.getClip().duration;
     this.mixer.update(0);
   }
+  // The same by progress 0..1, for a state with an end: 1 holds the last pose, where a
+  // wrapped time would snap back to the first on exactly the frame the telegraph pays off.
+  scrub(name, p) {
+    const a = this.clips[name];
+    this.play(name, a ? Math.max(0, Math.min(0.999, p)) * a.getClip().duration : 0);
+  }
+  // The bulwark plate's glow, slab and outline together: k -1 is out (the stagger), 0 the
+  // resting glow, 1 the white-hot peak of a block.
+  plateLit(k) {
+    this.plate.emissiveIntensity = k < 0 ? 0.04 : PLATE_EI + k * 2.6;
+    this.plateGlow.color.setHex(PLATE_HUE);
+    if (k < 0) this.plateGlow.color.multiplyScalar(0.12); else this.plateGlow.color.lerp(WHITE, Math.min(1, k));
+  }
   // A kill returns the slot instead of freeing it: materials and mixer live with the slot.
   dispose() {
     scene.remove(this.root);
-    const i = chaserVisLive.indexOf(this); if (i >= 0) chaserVisLive.splice(i, 1);
-    chaserVisPool.push(this);
+    const live = visLive[this.type], i = live.indexOf(this); if (i >= 0) live.splice(i, 1);
+    visPool[this.type].push(this);
   }
 }
-// CHASER never stops pursuing, so `move` is its whole life except the beat after a contact
-// hit. `move` gets the yaw toward its heading (the model has a face; the primitive ball
-// tumbled) and its own clock; `attack` the 0..1 progress through the contact cooldown.
-const CHASER_STATES = {
-  move: (v, yaw, clock) => { v.root.rotation.y = yaw; v.play('move', clock); },
-  attack: (v, p) => { const a = v.clips.attack; v.play('attack', a ? p * a.getClip().duration : 0); },
+// The per-type states of a model. They take the calls the primitive tables take, and the
+// telegraph numbers are the same clocks; what differs is that the moving is a clip. `move`
+// gets the yaw to face (a model has a front; the primitive balls tumbled) and a clock in
+// seconds; `attack` the 0..1 progress through the contact cooldown, or a shooter's recoil.
+const faceAndMove = (v, yaw, clock) => { v.root.rotation.y = yaw; v.play('move', clock); };
+const bite = (v, p) => v.scrub('attack', p);
+const MELEE_MODEL_STATES = { move: faceAndMove, attack: bite };
+const SHOOTER_MODEL_STATES = {
+  move: faceAndMove, attack: bite,
+  // The opening eye is the tell, so it burns to white and the hull only warms: at the
+  // primitive's full ramp the hull blooms over the eye and a charge looks like a hit flash.
+  charge: (v, c) => {
+    v.core.material.color.setHex(v.hue).lerp(WHITE, c * 0.9);
+    if (c <= 0) return;
+    v.scrub('windup', c);
+    v.body.material.emissiveIntensity = v.restEI + c * 0.35;
+  },
 };
-function acquireChaserVisual(tint, scale) {
-  const v = (chaserVisPool.pop() || new GltfVisual(models.chaser)).reuse(tint, scale);
-  chaserVisLive.push(v);
+const EXPLODER_MODEL_STATES = {
+  move: faceAndMove,
+  fuse: (v, fuse, t) => {
+    EXPLODER_STATES.fuse(v, fuse, t);   // the same strobe, ramp and swell
+    v.glow.color.copy(v.core.material.color);
+    v.scrub('windup', 1 - fuse / EXPLODER_FUSE);
+  },
+};
+const WASP_MODEL_STATES = {
+  // Stinger down, face to the player: `a` is the bearing player → wasp, and the flip that
+  // hangs it mirrors the yaw.
+  orbit: (v, a, clock) => { v.root.rotation.set(Math.PI, a - Math.PI / 2, 0); v.play('move', clock); },
+  telegraph: (v, left, t) => { WASP_STATES.telegraph(v, left, t); v.scrub('windup', 1 - left / WASP_TELEGRAPH_T); },
+  dive: (v, dir) => { WASP_STATES.dive(v, dir); v.scrub('attack', 1); },
+};
+const BULWARK_MODEL_STATES = {
+  walk: (v, _, clock) => { v.plateLit(0); v.play('move', clock); },
+  windup: (v, left, t) => {
+    const f = 0.5 + Math.sin(t * 25) * 0.5;
+    v.body.material.emissiveIntensity = 0.5 + f * 3; v.plateLit(f);   // the primitive's 0.5–3.5 pulse
+    v.scrub('windup', 1 - left / BULWARK_WINDUP_T);
+  },
+  charge: (v, p) => { v.plateLit(0); v.scrub('attack', p); },
+  stagger: (v, p) => { v.plateLit(-1); v.scrub('stagger', p); },
+  block: (v, k) => v.plateLit(k),
+};
+// What each type's model is hung on: `hit` / `crit` / `critZ` are the primitive's volumes,
+// `core` a fixed core colour (else it takes the tint), `prewarm` the slots built at load —
+// about the most of that type a late wave puts on screen; past it the pool just grows.
+const MODEL_LOOK = {
+  chaser:    { hull: 0x1a0a16, hit: chaserGeo, states: MELEE_MODEL_STATES, prewarm: 32 },     // a wave-14 SWARM
+  shooter:   { hull: 0x1a0a16, hit: shooterGeo, states: SHOOTER_MODEL_STATES, prewarm: 24 },  // BULLET HELL
+  exploder:  { hull: 0x1a0a16, hit: exploderGeo, states: EXPLODER_MODEL_STATES, prewarm: 10 },
+  wasp:      { hull: 0x1a0a16, hit: waspGeo, states: WASP_MODEL_STATES, prewarm: 8 },
+  bulwark:   { hull: 0x14090a, hit: bulwarkGeo, critZ: -0.5, restY: 1.4, bobAmp: 0.08, states: BULWARK_MODEL_STATES, prewarm: 6 },
+  splitter:  { hull: 0x07140f, core: 0x8aff3a, hit: splitterGeo, restY: 1.9, states: MELEE_MODEL_STATES, prewarm: 8 },
+  mini:      { hull: 0x07140f, core: 0x8aff3a, hit: miniGeo, crit: MINI_CRIT_GEO, restY: 1.0, states: MELEE_MODEL_STATES, prewarm: 12 },
+  siegeMini: { hull: 0x1a0d00, core: 0xffe23a, hit: siegeMiniGeo, crit: MINI_CRIT_GEO, restY: 1.0, states: MELEE_MODEL_STATES, prewarm: 9 },
+};
+// A type's pooled model, or null when its load fell back and the factory builds primitives.
+function acquireVisual(type, tint, scale) {
+  if (!models[type]) return null;
+  const v = (visPool[type].pop() || new GltfVisual(type, models[type])).reuse(tint, scale);
+  visLive[type].push(v);
   return v;
 }
 function loadModels() {
-  new GLTFLoader().load(MODEL_URL.chaser, gltf => {
-    const strip = [];
-    gltf.scene.traverse(o => { if (o.isLight || o.isCamera) strip.push(o); else if (o.isMesh) SHARED_ENEMY_GEO.add(o.geometry); });
-    for (const o of strip) o.removeFromParent();
-    const src = { scene: gltf.scene, clips: gltf.animations };
-    // Prewarm before publishing: a file that cannot be cloned into a visual throws here,
-    // inside the loader's own try, and lands in the fallback below instead of mid-wave.
-    for (let i = 0; i < CHASER_PREWARM; i++) chaserVisPool.push(new GltfVisual(src));
-    models.chaser = src;
-    settleAssets('glb');
-  }, undefined, err => {
-    console.warn('NEON STRIKE: the chaser model did not load — using the primitive look.', err);
-    chaserVisPool.length = 0;
-    settleAssets('fallback');
+  const loader = new GLTFLoader();
+  const failed = (type, err) => {
+    console.warn(`NEON STRIKE: the ${type} model did not load — using the primitive look.`, err);
+    visPool[type].length = 0; assets[type] = 'fallback';
+  };
+  Promise.all(MODEL_TYPES.map(type => loader.loadAsync(MODEL_URL[type]).catch(err => { failed(type, err); return null; }))).then(files => {
+    // Built in table order once everything has landed, never in arrival order: every clone
+    // draws UUIDs from Math.random, so the network would otherwise reorder a seeded run.
+    files.forEach((gltf, i) => {
+      if (!gltf) return;
+      const type = MODEL_TYPES[i], strip = [];
+      try {
+        gltf.scene.traverse(o => { if (o.isLight || o.isCamera) strip.push(o); else if (o.isMesh) SHARED_ENEMY_GEO.add(o.geometry); });
+        for (const o of strip) o.removeFromParent();
+        const src = { scene: gltf.scene, clips: gltf.animations };
+        // Prewarm before publishing: a file that cannot be cloned into a visual throws here
+        // and lands in the fallback instead of mid-wave.
+        for (let n = 0; n < MODEL_LOOK[type].prewarm; n++) visPool[type].push(new GltfVisual(type, src));
+        models[type] = src; assets[type] = 'glb';
+      } catch (err) { failed(type, err); }
+    });
+    assets.settled = true;
+    const b = document.getElementById('startBtn');
+    b.disabled = false; b.textContent = '► ENTER ARENA';
   });
-}
-function settleAssets(chaser) {
-  assets.chaser = chaser; assets.settled = true;
-  const b = document.getElementById('startBtn');
-  b.disabled = false; b.textContent = '► ENTER ARENA';
 }
 
 // One factory per look. `tint` is the hull glow (elite-blended for regulars), `scale`
-// the elite size. Factories draw no Math.random: the spawn functions' roll order is what
+// the elite size. A grunt's model when it loaded, else its primitives. Factories draw no Math.random: the spawn functions' roll order is what
 // `--seed` and the `ab` lineup depend on.
 const ENEMY_VISUALS = {
-  chaser:   (tint, scale) => models.chaser ? acquireChaserVisual(tint, scale)
-                                          : new EnemyVisual({ body: enemyHull(chaserGeo, 0x1a0a16, tint), core: enemyCore(0.45, tint), base: scale, hue: tint }),
-  shooter:  (tint, scale) => new EnemyVisual({ body: enemyHull(shooterGeo, 0x1a0a16, tint), core: enemyCore(0.45, tint), base: scale, hue: tint, states: SHOOTER_STATES }),
-  exploder: (tint, scale) => new EnemyVisual({ body: enemyHull(exploderGeo, 0x1a0a16, tint), core: enemyCore(0.45, tint), base: scale, hue: tint, states: EXPLODER_STATES }),
+  chaser:   (tint, scale) => acquireVisual('chaser', tint, scale) || new EnemyVisual({ body: enemyHull(chaserGeo, 0x1a0a16, tint), core: enemyCore(0.45, tint), base: scale, hue: tint }),
+  shooter:  (tint, scale) => acquireVisual('shooter', tint, scale) || new EnemyVisual({ body: enemyHull(shooterGeo, 0x1a0a16, tint), core: enemyCore(0.45, tint), base: scale, hue: tint, states: SHOOTER_STATES }),
+  exploder: (tint, scale) => acquireVisual('exploder', tint, scale) || new EnemyVisual({ body: enemyHull(exploderGeo, 0x1a0a16, tint), core: enemyCore(0.45, tint), base: scale, hue: tint, states: EXPLODER_STATES }),
   wasp: (tint, scale) => {
-    const v = new EnemyVisual({ body: enemyHull(waspGeo, 0x1a0a16, tint), core: enemyCore(0.45, tint), base: scale, hue: tint, states: WASP_STATES });
+    const v = acquireVisual('wasp', tint, scale) || new EnemyVisual({ body: enemyHull(waspGeo, 0x1a0a16, tint), core: enemyCore(0.45, tint), base: scale, hue: tint, states: WASP_STATES });
     v.root.rotation.x = Math.PI;   // stinger down
     return v;
   },
   bulwark: (tint, scale) => {
+    const m = acquireVisual('bulwark', tint, scale);
+    if (m) return m;
     const v = new EnemyVisual({ body: enemyHull(bulwarkGeo, 0x14090a, tint), core: enemyCore(0.45, tint), base: scale, hue: tint,
                                 restY: 1.4, bobAmp: 0.08, spins: false, states: BULWARK_STATES });
     v.core.position.z = -0.5;   // crit core sits at the open back
@@ -2529,9 +2624,9 @@ const ENEMY_VISUALS = {
     return v;
   },
   // Splitter is two-tone: teal hull, exploder-green core (hints "something inside").
-  splitter: (tint, scale) => new EnemyVisual({ body: enemyHull(splitterGeo, 0x07140f, tint), core: enemyCore(0.45, 0x8aff3a), base: scale, hue: tint, restY: 1.9 }),
-  mini:      () => new EnemyVisual({ body: enemyHull(miniGeo, 0x07140f, 0x1fffc3), core: enemyCore(0.22, 0x8aff3a), hue: 0x1fffc3, restY: 1.0 }),
-  siegeMini: () => new EnemyVisual({ body: enemyHull(siegeMiniGeo, 0x1a0d00, ART_HUE), core: enemyCore(0.22, 0xffe23a), hue: ART_HUE, restY: 1.0 }),
+  splitter: (tint, scale) => acquireVisual('splitter', tint, scale) || new EnemyVisual({ body: enemyHull(splitterGeo, 0x07140f, tint), core: enemyCore(0.45, 0x8aff3a), base: scale, hue: tint, restY: 1.9 }),
+  mini:      () => acquireVisual('mini', 0x1fffc3, 1) || new EnemyVisual({ body: enemyHull(miniGeo, 0x07140f, 0x1fffc3), core: enemyCore(0.22, 0x8aff3a), hue: 0x1fffc3, restY: 1.0 }),
+  siegeMini: () => acquireVisual('siegeMini', ART_HUE, 1) || new EnemyVisual({ body: enemyHull(siegeMiniGeo, 0x1a0d00, ART_HUE), core: enemyCore(0.22, 0xffe23a), hue: ART_HUE, restY: 1.0 }),
   boss: hue => {
     const v = new EnemyVisual({ body: enemyHull(bossGeo, 0x2a0018, hue, 1.0, 0.5, 0.25), core: enemyCore(1.2, 0xffe23a, 12),
                                 hue, restY: 3.2, states: BOSS_STATES });
@@ -3299,9 +3394,9 @@ function bulwarkBlocks(e, shotDir) {
 // the punish window: plate swings open and its glow dies, so "shoot it NOW"
 // reads without text.
 function bulwarkStagger(e) {
-  e.bwState = 'stagger'; e.bwT = 1.5;
+  e.bwState = 'stagger'; e.bwT = BULWARK_STAGGER_T;
   e.shieldUp = false;
-  e.vis.setState('stagger');
+  e.vis.setState('stagger', 0);
   noiseBurst(0.18, 0.14);   // vents hiss open
 }
 
@@ -3813,6 +3908,8 @@ function update(dt) {
       // keep preferred distance, strafe slightly, shoot — only with a clear line of sight
       const blocked = segBlocked(e.mesh.position.x, e.mesh.position.z, player.pos.x, player.pos.z);
       let move = 0;
+      e.vis.setState('move', Math.atan2(toP.x, toP.z), e.bob / 3);   // it aims at you, whichever way it steers
+      if (t - e._shot < SHOT_RECOIL_T) e.vis.setState('attack', (t - e._shot) / SHOT_RECOIL_T);
       if (blocked || dist > e.preferDist + 2) move = 1; else if (dist < e.preferDist - 2) move = -1;
       if (move === 1) steerAroundObstacles(e, toP, dist);
       e.mesh.position.x += toP.x * e.speed * move * dt;
@@ -3826,6 +3923,7 @@ function update(dt) {
       e.vis.setState('charge', charge);
       if (e.fireCD <= 0 && dist < 55 && !blocked) {
         e.fireCD = (1.8 + Math.random() * 1.5) * (state.mutator ? state.mutator.fireCDMul || 1 : 1);
+        e._shot = t;
         const muzzlePos = e.mesh.position.clone();
         const aim = new THREE.Vector3(player.pos.x - muzzlePos.x, (player.pos.y - 0.3) - muzzlePos.y, player.pos.z - muzzlePos.z).normalize();
         spawnEnemyShot(muzzlePos.add(aim.clone().multiplyScalar(1.4)), aim, (e.elite ? 'ELITE ' : '') + 'SHOOTER');
@@ -3948,8 +4046,8 @@ function update(dt) {
              .sub(e.mesh.position);
         const l = _tmpB.length(), step = e.speed * 1.7 * dt;
         if (l > 1e-4) e.mesh.position.addScaledVector(_tmpB, Math.min(1, step / l));
-        e.vis.setState('orbit', e.orbitAngle);
-        if (e.waspT <= 0) { e.waspState = 'telegraph'; e.waspT = 0.6; sfx.warn(); }
+        e.vis.setState('orbit', e.orbitAngle, e.bob / 3);
+        if (e.waspT <= 0) { e.waspState = 'telegraph'; e.waspT = WASP_TELEGRAPH_T; sfx.warn(); }
       } else if (e.waspState === 'telegraph') {
         e.waspT -= dt;
         e.vis.setState('telegraph', e.waspT, t);
@@ -3978,7 +4076,8 @@ function update(dt) {
         }
       } else {   // climb back to orbit height
         e.mesh.position.y += 8 * dt;
-        e.vis.setState('orbit', e.orbitAngle);
+        // The live bearing: `orbitAngle` is from before the dive, and a model has a face.
+        e.vis.setState('orbit', Math.atan2(e.mesh.position.z - player.pos.z, e.mesh.position.x - player.pos.x), e.bob / 3);
         if (e.mesh.position.y >= e.hoverH - 0.5) {
           e.waspState = 'orbit'; e.waspT = 4 + Math.random() * 2;
           e.orbitAngle = Math.atan2(e.mesh.position.z - player.pos.z, e.mesh.position.x - player.pos.x);
@@ -3996,27 +4095,29 @@ function update(dt) {
       }
       if (e.bwState === 'walk') {
         e.bwT -= dt;
+        e.vis.setState('walk', 0, e.bob / 3);
         steerAroundObstacles(e, toP, dist);
         e.mesh.position.x += toP.x * e.speed * dt;
         e.mesh.position.z += toP.z * e.speed * dt;
         if (e.bwT <= 0) {
           if (dist < 32 && !segBlocked(e.mesh.position.x, e.mesh.position.z, player.pos.x, player.pos.z)) {
-            e.bwState = 'windup'; e.bwT = 1.0; sfx.warn();
+            e.bwState = 'windup'; e.bwT = BULWARK_WINDUP_T; sfx.warn();
           } else e.bwT = 1;   // too far / no line of sight — check again shortly
         }
       } else if (e.bwState === 'windup') {
         e.bwT -= dt;
         e.vis.setState('windup', e.bwT, t);
         if (e.bwT <= 0) {
-          e.bwState = 'charge'; e.bwT = 0.9;
+          e.bwState = 'charge'; e.bwT = BULWARK_CHARGE_T;
           // charge line locked HERE (wind-up end) — strafing during the wind-up dodges it
           e.chargeDir.set(player.pos.x - e.mesh.position.x, 0, player.pos.z - e.mesh.position.z).normalize();
           e.mesh.rotation.y = Math.atan2(e.chargeDir.x, e.chargeDir.z);
-          e.vis.setState('charge');
+          e.vis.setState('charge', 0);
           sfx.charge();
         }
       } else if (e.bwState === 'charge') {
         e.bwT -= dt;
+        e.vis.setState('charge', 1 - e.bwT / BULWARK_CHARGE_T);
         e.mesh.position.addScaledVector(e.chargeDir, 24 * dt);
         if (dist < e.radius + player.radius + 0.4) {
           damagePlayer(25, e.mesh.position, (e.elite ? 'ELITE ' : '') + 'BULWARK');
@@ -4025,10 +4126,11 @@ function update(dt) {
         } else if (e.bwT <= 0) bulwarkStagger(e);
       } else {   // stagger — shield open, punish window
         e.bwT -= dt;
+        e.vis.setState('stagger', 1 - e.bwT / BULWARK_STAGGER_T);
         if (e.bwT <= 0) {
           e.bwState = 'walk'; e.bwT = 4.5 + Math.random() * 1.5;
           e.shieldUp = true;
-          e.vis.setState('walk');
+          e.vis.setState('walk', 0, e.bob / 3);
           sfx.clink();   // plate slams back shut
         }
       }
@@ -4048,7 +4150,7 @@ function update(dt) {
       e.mesh.position.x += toP.x * e.speed * dt;
       e.mesh.position.z += toP.z * e.speed * dt;
       if (e.type === 'exploder' && dist < 3.4) { e.fuse = EXPLODER_FUSE; sfx.warn(); }
-      if (e.type === 'chaser') e.vis.setState('move', Math.atan2(toP.x, toP.z), e.bob / 3);
+      e.vis.setState('move', Math.atan2(toP.x, toP.z), e.bob / 3);
     }
 
     e.bob += dt * 3;
@@ -4091,9 +4193,9 @@ function update(dt) {
         e.mesh.position.x -= toP.x * 2; e.mesh.position.z -= toP.z * 2;
       }
     }
-    // Item 102 — the contact cooldown is the chaser's bite: a model scrubs its attack clip
-    // through it, over the `move` pose the pursuit branch set this frame.
-    if (e.type === 'chaser' && t - e._cool < CONTACT_CD) e.vis.setState('attack', (t - e._cool) / CONTACT_CD);
+    // Item 102 — the contact cooldown is the bite of whatever hits by touch: a model scrubs
+    // its attack clip through it, over the `move` pose the pursuit branch set this frame.
+    if ((e.type === 'chaser' || e.type === 'splitter') && t - e._cool < CONTACT_CD) e.vis.setState('attack', (t - e._cool) / CONTACT_CD);
   }
   // boss health bar
   const boss = enemies.find(e => e.type === 'boss');
@@ -5115,9 +5217,11 @@ window.__probe = {
   get reloading()     { return reloading; },
   // --- pooled entities: every live list and its free list, for the leak probes ---
   live:  { enemies, particles, tracers, dmgNumbers, shockRings, flashes, gibs,
-           trailSegs, waspTrail, rockets, enemyShots, pickups, mortarMarks, chaserVis: chaserVisLive },
+           trailSegs, waspTrail, rockets, enemyShots, pickups, mortarMarks,
+           ...Object.fromEntries(MODEL_TYPES.map(k => [k + 'Vis', visLive[k]])) },
   pools: { particlePool, tracerPool, dmgNumberPool, shockRingPool, flashPool, gibPool,
-           trailSegPool, waspTrailPool, rocketPool, enemyShotPool, mortarMarkPool, chaserVisPool },
+           trailSegPool, waspTrailPool, rocketPool, enemyShotPool, mortarMarkPool,
+           ...Object.fromEntries(MODEL_TYPES.map(k => [k + 'VisPool', visPool[k]])) },
   // Item 89 — the GPU resources this module creates ONCE and never disposes, plus the
   // composer that owns every post-processing render target. The playtest's leak check
   // works by subtraction: a resource the renderer still holds that the game can no
@@ -5139,10 +5243,13 @@ window.__probe = {
             GIB_GEO, TRAIL_GEO, ROCKET_GEO, ENEMY_SHOT_GEO, PICKUP_BEACON_GEO, BEACON_ALPHA,
             MORTAR_RING_GEO, MORTAR_ZONE_GEO, FLASH_TEX, flashTex, ...SHARED_ENEMY_GEO, composer];
   },
-  // Item 102 — the model load. `settled` gates the start; `chaser` says what the chaser is
-  // wearing ('glb' or the primitive 'fallback'), and `clips` what the file brought, so the
+  // Item 102 — the model load. `settled` gates the start; each type's `look` says what it is
+  // wearing ('glb' or the primitive 'fallback'), and `clips` what its file brought, so the
   // harness can hold the asset contract's clip names.
-  get assets() { return { ...assets, clips: models.chaser ? models.chaser.clips.map(c => c.name) : [] }; },
+  get assets() {
+    return { settled: assets.settled, types: Object.fromEntries(MODEL_TYPES.map(k =>
+      [k, { look: assets[k], clips: models[k] ? models[k].clips.map(c => c.name) : [] }])) };
+  },
   // --- control ---
   fn: { startGame, resetGame, gameOver, startWave, showUpgrades, pickUpgrade, rerollUpgrades,
         selectWeapon, reload, togglePause, damagePlayer, returnToTitle, awardMedal,

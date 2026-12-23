@@ -10,7 +10,7 @@ dist/
 # Roadmap item 58's playtest harness: the dedicated Chrome profile it launches, and
 # the reports/screenshots/perf baseline it writes. The baseline is machine-local on
 # purpose — an FPS number from one machine is not a threshold for another.
-tools/playtest/.chrome-profile/
+tools/playtest/.chrome-profile*/
 .playtest/
 
 # Agent worktrees. `/roadmap-item fanout` and any `isolation: worktree` agent check a
@@ -21,3 +21,6 @@ tools/playtest/.chrome-profile/
 # makes the ignore-aware tools — ripgrep, and every editor search built on it — skip
 # these copies by default; `grep -r` still needs `--exclude-dir`.
 .claude/worktrees/
+
+# Blender runs tools/models/*.py with a shared module (kit.py), which leaves bytecode.
+__pycache__/

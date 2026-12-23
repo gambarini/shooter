@@ -49,11 +49,19 @@ playtest:
 # headless, factory settings, so nothing in a local Blender preference reaches the file —
 # and gltf-transform's `quantize` then writes KHR_mesh_quantization, which three's
 # GLTFLoader reads with no decoder (Draco or Meshopt would need wasm and a CSP change).
-# The CLI is pinned so a rebuild is byte-comparable. The versioned output name is the
-# asset contract's rule (CLAUDE.md → "glTF assets"), not this recipe's.
-CHASER_GLB = assets/chaser.v1.glb
+# The CLI is pinned so a rebuild is byte-comparable, and that is a check worth using: a
+# shipped file is immutable, so after a rebuild `git status assets/` must show nothing but
+# the model you meant to change. The versioned output names are the asset contract's rule
+# (CLAUDE.md → "glTF assets"), not this recipe's.
+#
+# One target per file, so the types build side by side (each is its own Blender process).
+# `--python-exit-code` because Blender otherwise exits 0 on a script that threw.
+MODELS = chaser.v1 shooter.v1 exploder.v1 wasp.v1 bulwark.v1 splitter.v1 mini.v1 siege_mini.v1
 models:
 	@mkdir -p assets .playtest
-	@blender -b --factory-startup --python tools/models/chaser.py -- $(CURDIR)/.playtest/chaser.raw.glb >/dev/null
-	@npx -y @gltf-transform/cli@4.5.1 quantize .playtest/chaser.raw.glb $(CHASER_GLB) 2>/dev/null
-	@echo "built $(CHASER_GLB)"
+	@$(MAKE) -s -j4 $(MODELS:%=model-%)
+
+model-%:
+	@blender -b --factory-startup --python-exit-code 1 --python tools/models/$(basename $*).py -- $(CURDIR)/.playtest/$*.raw.glb >/dev/null
+	@npx -y @gltf-transform/cli@4.5.1 quantize .playtest/$*.raw.glb assets/$*.glb >/dev/null 2>&1
+	@echo "built assets/$*.glb"

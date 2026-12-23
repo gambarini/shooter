@@ -186,12 +186,15 @@ fan-outs. `.claude/skills/roadmap-item/SKILL.md` owns the modes and what each on
   - glTF 2.0 binary, +Y up, 1 unit = 1 m, transforms applied, origin where the code puts the
     enemy today (its centre, not its feet), front facing +Z (Blender's -Y).
   - Material **names** are slots, replaced on load by the game's own materials: `hull` (the
-    lit, flashing, elite-tinted shell), `core`, `glow`. Every mesh uses one of the three. No
-    textures or images: GLTFLoader turns them into `blob:` URLs, which the CSP refuses.
-  - Clips named after states — `idle`, `move`, `windup`, `attack`, `death` — a type authors
-    the ones it has. The game scrubs them by its own clocks, never free-plays them.
+    lit, flashing, elite-tinted shell), `core`, `glow`, and for the bulwark's shield `plate`
+    and `plate_glow`. Every mesh uses one of them. No textures or images: GLTFLoader
+    turns them into `blob:` URLs, which the CSP refuses.
+  - Clips named after states — `idle`, `move`, `windup`, `attack`, `stagger`, `death` — a
+    type authors the ones it has. The game scrubs them by its own clocks, never free-plays
+    them. Clips own every part's transform; code writes only the root's and the materials.
     Rigid-part (node) animation, no skinning, for anything that is not a boss.
-  - ~1–3k tris. No lights or cameras (stripped on load regardless: the point-light budget).
+  - ~1–3k tris in 3–5 meshes: every mesh is a draw call per enemy. No lights or
+    cameras (stripped on load regardless: the point-light budget).
   - Plain `.glb` plus `KHR_mesh_quantization` only. Draco, Meshopt and KTX2 need wasm and
     workers, which is a CSP change.
   - The hitbox is not the art: hits and crits land on invisible proxies with the

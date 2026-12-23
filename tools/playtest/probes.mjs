@@ -166,7 +166,9 @@ export const POOL_PAIRS = {
   shockRings: 'shockRingPool', flashes: 'flashPool', gibs: 'gibPool',
   trailSegs: 'trailSegPool', waspTrail: 'waspTrailPool',
   rockets: 'rocketPool', enemyShots: 'enemyShotPool',
-  chaserVis: 'chaserVisPool',   // item 102: pooled glTF chaser visuals
+  // items 102, 103: the pooled glTF visuals, one pool per type
+  ...Object.fromEntries(['chaser', 'shooter', 'exploder', 'wasp', 'bulwark', 'splitter', 'mini', 'siegeMini']
+    .map(k => [k + 'Vis', k + 'VisPool'])),
 };
 
 // live + free is the number of objects that pool ever minted. Pools only grow, so

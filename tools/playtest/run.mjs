@@ -3,7 +3,7 @@
 //
 //   node tools/playtest/run.mjs [options]        # or: make playtest
 //
-//   --scenario soak,perf   which scenarios to run, in order (default: soak,chaos,perf,boss,medals,arena,layout)
+//   --scenario soak,perf   which scenarios to run, in order (default: soak,chaos,perf,boss,medals,arena,layout,models)
 //   --waves N              waves to clear in run 1 before dying (default 4)
 //   --perf-wave N          wave to reach before the FPS sample (default 6)
 //   --turbo N              sim sub-steps per frame while playing, 1..8 (default 6)
@@ -23,6 +23,9 @@
 //   --save-poses           `ab` only: write every pose to .playtest/ even on a pass, so the
 //                          six camera angles can be reviewed rather than trusted
 //   --save-baseline        record this run's perf numbers as the local baseline
+//   --run NAME             give this run its own Chrome profile, report and failure
+//                          screenshot, so several can go side by side. Logic only: never
+//                          put `perf`, `swarm` or `mixed` next to anything else
 //   --keep-profile         reuse the Chrome profile instead of wiping it
 //
 // Exits non-zero if any check fails, if the page logged an error or an unhandled
@@ -46,20 +49,22 @@ import ab from './scenarios/ab.mjs';
 import arena from './scenarios/arena.mjs';
 import swarm from './scenarios/swarm.mjs';
 import lookdev from './scenarios/lookdev.mjs';
+import mixed from './scenarios/mixed.mjs';
+import models from './scenarios/models.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..', '..');
 const OUT = join(ROOT, '.playtest');
 // `ab` is deliberately absent from the DEFAULT list below, not from this map: its default
 // baseline is HEAD, so every legitimate visual item would turn the default run red.
-const SCENARIOS = { soak, chaos, perf, boss, medals, arena, layout, ab, swarm, lookdev };
+const SCENARIOS = { soak, chaos, perf, boss, medals, arena, layout, models, ab, swarm, mixed, lookdev };
 
 // ---------------------------------------------------------------- args
 function parseArgs(argv) {
-  const cfg = { scenario: 'soak,chaos,perf,boss,medals,arena,layout', waves: 4, perfWave: 6, turbo: 6, seed: 1,
+  const cfg = { scenario: 'soak,chaos,perf,boss,medals,arena,layout,models', waves: 4, perfWave: 6, turbo: 6, seed: 1,
                 url: null, headless: false, keepOpen: false, saveBaseline: false, savePoses: false,
                 keepProfile: false, pointLightCap: 8, baseline: 'HEAD', noSandbox: false, uncapped: false,
-                window: '1280,860' };
+                window: '1280,860', run: '' };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i], next = () => argv[++i];
     if (a === '--scenario') cfg.scenario = next();
@@ -73,6 +78,7 @@ function parseArgs(argv) {
     else if (a === '--headless') cfg.headless = true;
     else if (a === '--no-sandbox') cfg.noSandbox = true;
     else if (a === '--window') cfg.window = next().replace('x', ',');
+    else if (a === '--run') cfg.run = '-' + next().replace(/[^\w.-]/g, '_');
     else if (a === '--uncapped') cfg.uncapped = true;
     else if (a === '--keep-open') cfg.keepOpen = true;
     else if (a === '--save-poses') cfg.savePoses = true;
@@ -169,7 +175,7 @@ try {
   console.log(`${C.dim}NEON STRIKE playtest — ${url}  seed=${cfg.seed} turbo=${cfg.turbo}${cfg.headless ? ' headless' : ''}${C.off}\n`);
 
   // 2. dedicated Chrome + CDP
-  chrome = await launch({ profileDir: join(HERE, '.chrome-profile'), headless: cfg.headless,
+  chrome = await launch({ profileDir: join(HERE, '.chrome-profile' + cfg.run), headless: cfg.headless,
                           keepProfile: cfg.keepProfile, noSandbox: cfg.noSandbox, window: cfg.window,
                           uncapped: cfg.uncapped });
   cdp = await attachToPage(chrome.port);
@@ -222,19 +228,28 @@ try {
   ctx.check('boot: test API published', version === 1, `__probe.version=${version}`);
   if (version !== 1) throw new Error('window.__probe is missing or a different version');
 
-  // Item 102 — the chaser wears a glTF model, and a load that fails falls back to the
-  // primitive ball so a player still gets a game. That fallback is exactly what must never
+  // Items 102, 103 — every grunt wears a glTF model, and a load that fails falls back to
+  // the primitives so a player still gets a game. That fallback is exactly what must never
   // pass here: a green run on the primitives would be testing the wrong look. The clip
   // names are the asset contract (CLAUDE.md, "glTF assets"), held here so an art swap that
-  // renames one goes red instead of silently freezing the chaser in its rest pose.
-  const assets = await cdp.eval('return window.__probe.assets || null;');
-  ctx.check('boot: the chaser model loaded from its .glb (not the primitive fallback)',
-            assets && assets.settled && assets.chaser === 'glb',
-            assets ? `chaser=${assets.chaser}` : 'this build predates __probe.assets (item 102)');
-  const needClips = ['idle', 'move', 'attack', 'death'];
-  ctx.check('boot: the chaser model carries the contract clips',
-            assets && needClips.every(c => assets.clips.includes(c)),
-            assets ? `clips=[${assets.clips}]` : '');
+  // renames one goes red instead of silently freezing that type in its rest pose.
+  const CLIPS = {
+    chaser: ['idle', 'move', 'attack', 'death'], shooter: ['move', 'windup', 'attack', 'death'],
+    exploder: ['move', 'windup', 'death'], wasp: ['move', 'windup', 'attack', 'death'],
+    bulwark: ['move', 'windup', 'attack', 'stagger', 'death'], splitter: ['move', 'attack', 'death'],
+    mini: ['move', 'attack', 'death'], siegeMini: ['move', 'attack', 'death'],
+  };
+  const types = (await cdp.eval('return window.__probe.assets || null;'))?.types;
+  if (types) {
+    const notGlb = Object.keys(CLIPS).filter(k => types[k]?.look !== 'glb');
+    ctx.check('boot: every grunt model loaded from its .glb (no primitive fallback)', !notGlb.length,
+              notGlb.length ? notGlb.map(k => `${k}=${types[k]?.look}`).join(' ') : Object.keys(CLIPS).join(' '));
+    const missing = Object.entries(CLIPS).flatMap(([k, want]) => want.filter(c => !types[k]?.clips.includes(c)).map(c => `${k}.${c}`));
+    ctx.check('boot: every model carries its contract clips', !missing.length, missing.join(' '));
+  } else {
+    // Only an older build served through --url may lack the table; this repo's may not.
+    ctx.check('boot: __probe.assets lists the models', !!cfg.url, 'this build predates item 103');
+  }
 
   // Item 89 — the GPU-leak checks rest on SNAPSHOT's reachable census, and this is the
   // tripwire under it: on a freshly booted title screen the game has leaked nothing, so
@@ -282,8 +297,8 @@ try {
     try {
       mkdirSync(OUT, { recursive: true });
       const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
-      writeFileSync(join(OUT, 'failure.png'), Buffer.from(shot.data, 'base64'));
-      console.log(`${C.dim}   screenshot: .playtest/failure.png${C.off}`);
+      writeFileSync(join(OUT, `failure${cfg.run}.png`), Buffer.from(shot.data, 'base64'));
+      console.log(`${C.dim}   screenshot: .playtest/failure${cfg.run}.png${C.off}`);
     } catch {}
   }
 } finally {
@@ -300,8 +315,8 @@ try {
     : `${C.ok}OK${C.off} ${checks.length}/${checks.length} checks passed`);
 
   mkdirSync(OUT, { recursive: true });
-  writeFileSync(join(OUT, 'report.json'), JSON.stringify(
-    { cfg, checks, pageErrors, pageWarnings, perf: ctx.perf ?? null, swarm: ctx.swarm ?? null, at: new Date().toISOString() }, null, 2));
+  writeFileSync(join(OUT, `report${cfg.run}.json`), JSON.stringify(
+    { cfg, checks, pageErrors, pageWarnings, perf: ctx.perf ?? null, swarm: ctx.swarm ?? null, mixed: ctx.mixed ?? null, at: new Date().toISOString() }, null, 2));
 
   // An uncapped number is not comparable to a capped one, so it never becomes the baseline.
   if (cfg.saveBaseline && ctx.perf && !cfg.uncapped) {

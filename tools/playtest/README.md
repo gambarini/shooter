@@ -4,8 +4,8 @@
 
 Starts its own static server and its own dedicated Chrome, plays several waves, dies,
 restarts, plays another, dies, restarts again — and asserts the things a human watching
-the screen cannot see. Then five more scenarios do the same for hostile restarts, the boss
-waves, medals, the between-wave arena rebuild and short viewports. ~100 seconds on an
+the screen cannot see. Then more scenarios do the same for hostile restarts, the boss
+waves, medals, the between-wave arena rebuild, short viewports and the enemy models. ~100 seconds on an
 M-series laptop, exits non-zero on failure, writes `.playtest/report.json`.
 
 It does **not** replace the playtest. Feel, audio, bloom intensity, readability and
@@ -52,6 +52,7 @@ Before believing any FPS number:
 | **the between-wave reconfigure** | a pillar raised through the player or a live pickup, a mutator floor that outlives its wave, a restart that does not snap back to the wave-1 floor |
 | **card reachability at 1280x700, 844x390 and 1280x950** | a CTA — or the death card's first-timer NAME row — that grew below the fold of its own scroll box, or under the sticky footer; items 47/56/57 all hit this and none of them could fail a run on it |
 | **sticky footer paint, in both states** | a footer band that lets the content behind it stay legible while the card scrolls — or that paints at all on a window where nothing overflows (item 67's property) |
+| **every grunt model follows its state** (item 103) | a telegraph drawn with the wrong clip, and a pooled model that hands the next spawn the white fuse, the dive rotation or the open shield its last wearer died with |
 | **fresh-page precondition, per scenario** | a scenario that starts from the last one's leftovers instead of its own setup (item 73) |
 | **visual A/B vs a git ref** (opt-in) | a "purely cosmetic" refactor that moved the frame — a MAD score per camera pose against an older build, with the worst tile named — including an enemy lineup (item 101) holding every type, both bosses, the elites and minis in their telegraph states |
 
@@ -129,8 +130,8 @@ and `ab`'s `goto()` — waits on `BOOTED` from `probes.mjs`, never on `__neonRea
 `BOOTED` treats a build older than item 102 (no `__probe.assets`) as settled, so `ab`
 baselines and `--url` against an older deploy still boot.
 
-Pooled enemy visuals are also in the pool-conservation law (`chaserVis` ↔
-`chaserVisPool`), and the GPU census walks a pooled visual through its `root`.
+Pooled enemy visuals are also in the pool-conservation law (one pair per type, `chaserVis`
+↔ `chaserVisPool` and so on), and the GPU census walks a pooled visual through its `root`.
 
 ## `swarm`, and why it runs uncapped (item 102)
 
@@ -145,16 +146,34 @@ launches Chrome with `--disable-frame-rate-limit --disable-gpu-vsync`, so the me
 measures the frame's real cost. An uncapped run is never saved as the baseline, because
 every other FPS check is against one recorded capped.
 
+## `mixed`: a crowd that is the same on both builds (item 103)
+
+`swarm` is nearly all chasers, so it cannot price a wave of every type, and a played wave
+cannot be compared across builds at all: three.js draws UUIDs from the seeded `Math.random`,
+so one more object per enemy is a different game under the same `--seed` (item 105).
+`mixed` stages 26 grunts by kind and count and freezes the sim. `update(dt = 0)` still runs
+in full, so the frame costs what a real one does, but nothing moves, dies or spawns during
+the sample. Serve the old build, pass it with `--url`, and alternate the two.
+
+## Running scenarios side by side (item 103)
+
+`--run NAME` gives a run its own Chrome profile, `report-NAME.json` and `failure-NAME.png`,
+so independent scenarios can run at the same time:
+
+    for s in soak chaos boss arena; do node tools/playtest/run.mjs --scenario $s --run $s & done; wait
+
+Without it two runs share a profile, and the second launch wipes the first one's. Logic
+only: `perf`, `swarm` and `mixed` measure the machine, so they always run alone.
+
 ## `lookdev`: judge a model in the game, not in Blender (item 102)
 
 The chaser's first blockout looked fine in Blender and read as "a circle with a ball inside"
 in play. A chaser always faces the player, so its jaws pointed straight down the camera
-and foreshortened to nothing, and its halo ring framed the bloomed hull. `lookdev` stages
-`ab`'s lineup (every type, frozen, same light and floor) and photographs the subject at
-play distances: 14 m (where you first see it), 6 m (the dodge), a quarter view, and
-6 m again with the attack clip at its widest. A model
-that only reads side-on reads nowhere. It asserts nothing; the pictures are for the human
-half. Add a type's views to its `VIEWS` when its model lands (103, 104).
+and foreshortened to nothing, and its halo ring framed the bloomed hull. `lookdev`
+photographs each type alone on a frozen stage, in every state a player has to read (charge,
+fuse, dive, stagger...), at play distances: 14 m (where you first see it) and 6 m (the
+dodge). A model that only reads side-on reads nowhere. It asserts nothing; the pictures are
+for the human half. Add a type's shots to its `SHOTS` when its model lands (104).
 
 `--save-poses` on `ab` cannot do this job, because its lineup poses frame the whole crowd at
 long range. Also, the pane browser in the desktop app throttles rAF while it is hidden, so
@@ -203,12 +222,14 @@ re-record it with `--save-baseline` rather than loosening the 0.8 tolerance.
     make playtest ARGS="--keep-open"          leave Chrome up to poke at a failure
     make playtest ARGS="--seed 7"             a different, still reproducible run
     make playtest ARGS="--waves 6 --turbo 8"  a longer soak
-    make playtest ARGS="--scenario perf"      one scenario (default: soak,chaos,perf,boss,medals,arena,layout)
+    make playtest ARGS="--scenario perf"      one scenario (default: soak,chaos,perf,boss,medals,arena,layout,models)
     make playtest ARGS="--scenario ab --baseline v0.21.5"   diff the frame against a git ref
     make playtest ARGS="--scenario ab --save-poses"        write every pose even on a pass
     make playtest ARGS="--save-baseline"      record this machine's perf numbers
     make playtest ARGS="--scenario swarm --uncapped"   FPS on a wave-14 SWARM, vsync off
-    make playtest ARGS="--scenario lookdev"   close-ups of the chaser model → .playtest/lookdev-*.png
+    make playtest ARGS="--scenario mixed --uncapped"   FPS on a fixed crowd of every grunt type
+    make playtest ARGS="--scenario lookdev"   close-ups of every grunt model → .playtest/lookdev-*.png
+    make playtest ARGS="--scenario chaos --run chaos"   own profile and report: can run beside others
     make playtest ARGS="--headless"           SwiftShader: logic and leaks only, FPS meaningless
     make playtest ARGS="--no-sandbox"        drop Chrome's sandbox — CI containers only
     make playtest ARGS="--window 800,600"    smaller canvas; headless logic runs only
@@ -241,7 +262,10 @@ would also wipe the medals, best score and name saved in the profile you kept.
     scenarios/arena.mjs  the arena reconfiguring between waves (item 82)
     scenarios/layout.mjs card reachability on short/touch viewports (item 67)
     scenarios/swarm.mjs  FPS on a chaser-heavy wave, for build-vs-build (item 102; opt-in)
-    scenarios/lookdev.mjs close-ups of one enemy model at play distances (item 102; opt-in)
+    scenarios/mixed.mjs  FPS on a fixed crowd of every grunt type (item 103; opt-in)
+    scenarios/lookdev.mjs close-ups of every grunt model at play distances (items 102, 103; opt-in)
+    scenarios/models.mjs each model state posed by its own clip, and clean pool reuse (item 103)
+    stage.mjs          a frozen arena to put chosen enemies on, for the last three (item 103)
 
 To add a check, add a field to `SNAPSHOT` in `probes.mjs` and assert on it — that is the
 cheap path, and it is cheap on purpose. A new scenario is a file in `scenarios/`

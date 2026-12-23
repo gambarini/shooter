@@ -1,53 +1,68 @@
-// Close-up photographs of one enemy type, for judging a model by eye (item 102). Opt-in,
-// asserts nothing: a model's readability is the human half of verification, and this only
-// makes the pictures the same every time so two versions of the art can be compared.
+// Close-up photographs of every enemy model, for judging the art by eye (items 102, 103).
+// Opt-in, asserts nothing about the look: readability is the human half of verification,
+// and this only makes the pictures the same every time so two versions can be compared.
 //
-//   make playtest ARGS="--scenario lookdev"     → .playtest/lookdev-*.png
+//   make playtest ARGS="--scenario lookdev"     → .playtest/lookdev-<type>-<state>.png
 //
-// It stages `ab`'s enemy lineup (every type in a fixed, frozen state) rather than a scene
-// of its own, so a new model is photographed in the same light, on the same floor and
-// among the same neighbours it is A/B'd in. The sim is frozen with `fixedDt = 0`, which
-// still runs update(dt = 0) every frame: a chaser keeps facing the camera and holds its
-// `move` pose exactly as it would mid-run.
-//
-// Views are camera spots relative to the subject, at the distances a player meets it: the
-// first shot of a wave (~14 m), the dodge (~6 m), and side-on, which is the one view in
-// which a part pointing at the player is NOT foreshortened, so a model that only reads
-// side-on reads nowhere in play. The last shot holds the attack clip at its widest.
+// One enemy at a time on a frozen stage (stage.mjs), in the states a player has to read, at
+// the distances they are met: ~14 m (first sight) and ~6 m (the dodge). `set` puts the
+// subject into its state by writing the state machine's own fields, exactly as update(dt)
+// would find them, so what is photographed is what the game draws. The HUD is hidden and
+// the frame is cropped to the subject.
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LINEUP } from './ab.mjs';
+import { STAGE } from '../stage.mjs';
 
 const OUT = join(resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..'), '.playtest');
-
-// The lineup's plain chaser stands at (-12, 32), its flashed twin at (-8, 32).
-const SUBJECT = [-12, 1.7, 32];
-const VIEWS = [
-  { name: 'chaser-front-14m', at: [-12, 46] },
-  { name: 'chaser-front-6m',  at: [-12, 38] },
-  { name: 'chaser-quarter-6m', at: [-16.5, 36] },
-  { name: 'chaser-attack-6m', at: [-12, 38], attack: 0.22 },   // last: it freezes the pose
+const AT = [0, 30];
+const bite = 'e._cool = p.state.time - 0.16;';
+// kind, state, what `set` writes, and optionally the distance and the subject's yaw.
+const SHOTS = [
+  ['chaser', 'far', '', 14], ['chaser', 'move', ''], ['chaser', 'attack', bite],
+  ['shooter', 'far', '', 14], ['shooter', 'move', ''], ['shooter', 'charge-half', 'e.fireCD = 0.2;'], ['shooter', 'charge-full', 'e.fireCD = 0.01;'],
+  ['shooter', 'recoil', 'e._shot = p.state.time - 0.06;'], ['shooter', 'flash', 'e.damageTimer = 0.1;'],
+  ['exploder', 'far', '', 14], ['exploder', 'move', ''], ['exploder', 'fuse-lit', 'e.fuse = 0.45;'], ['exploder', 'fuse-late', 'e.fuse = 0.1;'],
+  ['wasp', 'far', 'y = 7;', 14], ['wasp', 'orbit', 'y = 3.4;'], ['wasp', 'telegraph', `y = 3.4; e.waspState = 'telegraph'; e.waspT = 0.1;`],
+  ['wasp', 'dive', `y = 4; e.waspState = 'dive'; e.waspT = 1; e.diveDir.set(0, 1.0 - 4, 6).normalize(); e.vis.setState('dive', e.diveDir);`],
+  ['bulwark', 'far', '', 14], ['bulwark', 'walk', ''], ['bulwark', 'block', 'e._plateFlash = 0.075;'], ['bulwark', 'windup', `e.bwState = 'windup'; e.bwT = 0.3;`],
+  ['bulwark', 'charge', `e.bwState = 'charge'; e.bwT = 0.5;`], ['bulwark', 'stagger', `e.bwState = 'stagger'; e.bwT = 0.7; e.shieldUp = false;`],
+  ['bulwark', 'back', '', 6, Math.PI], ['bulwark', 'side', '', 6, Math.PI / 2],
+  ['splitter', 'far', '', 14], ['splitter', 'move', 'e.bob = 0.01;'], ['splitter', 'open', 'e.bob = 1.8;'], ['splitter', 'attack', bite],
+  ['mini', 'far', '', 14], ['mini', 'move', ''], ['mini', 'attack', bite],
+  ['siegeMini', 'far', '', 14], ['siegeMini', 'move', ''], ['siegeMini', 'attack', bite],
 ];
 
 export default async function lookdev(ctx) {
-  await ctx.eval(LINEUP, { awaitPromise: true });
-  await ctx.eval(`document.querySelectorAll('#bossCard, #combo, #tip').forEach(e => e.style.visibility = 'hidden');
+  await ctx.eval(STAGE(10), { awaitPromise: true });   // wave 10: the artillery is what deploys a siege mini
+  await ctx.eval(`const c = document.querySelector('canvas');
+    document.querySelectorAll('body > *').forEach(e => { if (e !== c && !e.contains(c)) e.style.visibility = 'hidden'; });
+    window.__probe.camera.children.forEach(o => { o.visible = false; });   // the viewmodel
     return true;`);
+  const vp = await ctx.eval('return { w: innerWidth, h: innerHeight };');
   mkdirSync(OUT, { recursive: true });
-  for (const v of VIEWS) {
-    await ctx.eval(`const p = window.__probe;
-      p.player.pos.x = ${v.at[0]}; p.player.pos.z = ${v.at[1]}; p.player.vel.set(0, 0, 0);
-      p.lookAt(${SUBJECT.join(', ')});
-      if (${v.attack ?? 0}) {   // hold this far into the attack clip; play is stubbed so update() can't re-pose it
-        const e = p.enemies.find(e => e.type === 'chaser' && Math.abs(e.mesh.position.x - ${SUBJECT[0]}) < 1.5);
-        e.vis.setState('attack', ${v.attack ?? 0}); e.vis.play = () => {};
-      }
-      return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))));`,
-      { awaitPromise: true });
-    const s = await ctx.send('Page.captureScreenshot', { format: 'png' });
-    writeFileSync(join(OUT, `lookdev-${v.name}.png`), Buffer.from(s.data, 'base64'));
+  const subject = {};
+  for (const [kind, state, set, dist = 6, yaw = 0] of SHOTS) {
+    subject[kind] ??= await ctx.eval(`return (async () => {
+      (window.__subjects ??= {})['${kind}'] = await window.__stage.spawn('${kind}'); return true; })();`, { awaitPromise: true });
+    await ctx.eval(`return (async () => { const p = window.__probe, S = window.__stage, e = window.__subjects['${kind}'];
+      S.clear(); S.hideFx();
+      Object.assign(e, { fuse: -1, fireCD: 5, damageTimer: 0, _cool: undefined, _shot: undefined, _plateFlash: 0, bob: 0.9,
+                         waspState: 'orbit', waspT: 5, bwState: 'walk', bwT: 5, shieldUp: e.type === 'bulwark' });
+      let y = 1.7;
+      S.put(e, ${AT[0]}, ${AT[1]}, ${yaw});
+      p.player.pos.x = ${AT[0]}; p.player.pos.z = ${AT[1]} + ${dist}; p.player.vel.set(0, 0, 0); p.state.shake = 0;
+      ${set}
+      if (e.type === 'wasp') e.mesh.position.y = y;
+      await S.frames(2);
+      p.lookAt(e.mesh.position.x, e.mesh.position.y, e.mesh.position.z);
+      await S.frames(3);
+      return true; })();`, { awaitPromise: true });
+    const side = Math.round(vp.h * (dist > 10 ? 0.45 : 0.7));
+    const s = await ctx.send('Page.captureScreenshot', { format: 'png',
+      clip: { x: (vp.w - side) / 2, y: (vp.h - side) / 2, width: side, height: side, scale: 420 / side } });
+    writeFileSync(join(OUT, `lookdev-${kind}-${state}.png`), Buffer.from(s.data, 'base64'));
   }
-  ctx.check('lookdev: photographed the chaser', true, `${VIEWS.length} views → .playtest/lookdev-*.png`);
+  ctx.check('lookdev: photographed every grunt model', true, `${SHOTS.length} views → .playtest/lookdev-*.png`);
 }

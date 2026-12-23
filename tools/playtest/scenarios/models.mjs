@@ -1,0 +1,66 @@
+// Every grunt model follows its state machine, and a pooled one forgets how it died (item
+// 103). Two failures nothing else in the rig can see, because both still draw an enemy:
+//
+// - a clip that is not the state's — a renamed state, a missed call — leaves the enemy
+//   moving through a telegraph the player has to read;
+// - a slot returned mid-fuse, mid-dive or mid-stagger hands its white glow, its rotation or
+//   its dark open shield to the next spawn of that type, only from the second one on.
+//
+// Staged frozen (stage.mjs): write the state machine's own fields, let update(dt = 0) run,
+// and read which clip holds the weight. Then kill it in that state and compare the next
+// spawn that wears the same slot against how a fresh one looked.
+
+import { STAGE } from '../stage.mjs';
+
+// kind, state, the fields, the clip that must hold the pose
+const STATES = [
+  ['chaser', 'pursuit', '', 'move'], ['chaser', 'contact', 'e._cool = p.state.time - 0.2;', 'attack'],
+  ['shooter', 'pursuit', '', 'move'], ['shooter', 'charge', 'e.fireCD = 0.1;', 'windup'], ['shooter', 'recoil', 'e._shot = p.state.time - 0.1;', 'attack'],
+  ['exploder', 'pursuit', '', 'move'], ['exploder', 'fuse', 'e.fuse = 0.1;', 'windup'],
+  ['wasp', 'orbit', '', 'move'], ['wasp', 'telegraph', `e.waspState = 'telegraph'; e.waspT = 0.1;`, 'windup'],
+  ['wasp', 'dive', `e.waspState = 'dive'; e.waspT = 1; e.diveDir.set(0.6, -0.8, 0); e.vis.setState('dive', e.diveDir);`, 'attack'],
+  ['bulwark', 'walk', '', 'move'], ['bulwark', 'windup', `e.bwState = 'windup'; e.bwT = 0.2;`, 'windup'],
+  ['bulwark', 'charge', `e.bwState = 'charge'; e.bwT = 0.5;`, 'attack'],
+  ['bulwark', 'stagger', `e.bwState = 'stagger'; e.bwT = 0.7; e.shieldUp = false;`, 'stagger'],
+  ['splitter', 'pursuit', '', 'move'], ['splitter', 'contact', 'e._cool = p.state.time - 0.2;', 'attack'],
+  ['mini', 'pursuit', '', 'move'], ['mini', 'contact', 'e._cool = p.state.time - 0.2;', 'attack'],
+  ['siegeMini', 'pursuit', '', 'move'], ['siegeMini', 'contact', 'e._cool = p.state.time - 0.2;', 'attack'],
+];
+
+export default async function models(ctx) {
+  await ctx.eval(STAGE(10), { awaitPromise: true });
+  const rows = await ctx.eval(`return (async () => { const p = window.__probe, S = window.__stage, out = [];
+    p.player.pos.x = 0; p.player.pos.z = 46;
+    // Everything a slot can carry over, read at the moment of spawning. The hue is a roll
+    // (scripted, so constant) and the yaw is the game's to set.
+    const look = v => { const m = v.body.material, t = [];
+      v.root.traverse(o => { if (o !== v.root) t.push(...o.position.toArray(), ...o.quaternion.toArray(), ...o.scale.toArray()); });
+      return JSON.stringify([m.emissive.getHex(), m.emissiveIntensity, v.core.material.color.getHex(), v.glow.color.getHex(),
+        v.plate && v.plate.emissiveIntensity, v.plateGlow && v.plateGlow.color.getHex(), v.root.scale.x,
+        ...t.map(x => Math.round(x * 1e4) / 1e4 + 0)]); };
+    const fresh = {};
+    // Spelled out as functions, not built with new Function: the deployed CSP has no unsafe-eval.
+    const states = [${STATES.map(([kind, state, set, clip]) =>
+      `['${kind}', '${state}', (p, e) => { ${set} }, '${clip}']`).join(',\n      ')}];
+    for (const [kind, state, set, clip] of states) {
+      S.clear();
+      const e = await S.spawn(kind), v = e.vis;
+      v.reuse(v.hue, v.base);   // the spawn frame has already run one update: read the slot as handed out
+      fresh[kind] ??= look(v);
+      S.put(e, 0, 32);
+      set(p, e);
+      await S.frames(3);
+      const held = Object.keys(v.clips).filter(k => v.clips[k].getEffectiveWeight() > 0).join('+');
+      p.fn.damageEnemy(e, 1e9, null, false, null, 0, 'HARNESS'); S.hold();
+      const slot = p.pools[kind + 'VisPool'], back = slot[slot.length - 1] === v;
+      v.reuse(v.hue, v.base);   // what the next acquire does to this very slot
+      out.push({ id: kind + '.' + state, clip, held, back, clean: look(v) === fresh[kind] });
+    }
+    return out;
+  })();`, { awaitPromise: true });
+  const list = bad => bad.map(r => `${r.id}: ${r.held}`).join(', ');
+  const wrong = rows.filter(r => r.held !== r.clip), lost = rows.filter(r => !r.back), dirty = rows.filter(r => !r.clean);
+  ctx.check('models: every state is posed by its own clip', !wrong.length, wrong.length ? list(wrong) : `${rows.length} states over 8 types`);
+  ctx.check('models: a kill in any state returns the slot to its pool', !lost.length, list(lost));
+  ctx.check('models: a reused slot carries nothing over from how it died', !dirty.length, list(dirty));
+}
