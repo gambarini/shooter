@@ -3580,6 +3580,27 @@ function damageEnemy(enemy, dmg, point, crit, kw, kdist, src) {
   if (point) burst(point, enemy.color, 6, 10);
   if (enemy.hp <= 0) killEnemy(enemy, kw, kdist, src);
 }
+// Item 109 — exploders whose fuse ran out this frame, blown up once the enemy loop is done.
+// A blast kills its neighbours, a dead splitter adds minis, and either would move the list
+// under the loop. One that an earlier blast in the same queue killed has already exploded.
+const detonating = [];
+function detonateExploders() {
+  for (const e of detonating) {
+    if (e.hp <= 0) continue;
+    const pos = e.mesh.position.clone();
+    burst(pos, 0x8aff3a, 30, 22, 0.28); sfx.explode();
+    state.shake = Math.min(0.6, state.shake + 0.35);
+    e.vis.die(); enemies.splice(enemies.indexOf(e), 1);
+    const pd = player.pos.distanceTo(pos);
+    if (pd < 6) damagePlayer(30 * (1 - pd / 6), pos, (e.elite ? 'ELITE ' : '') + 'EXPLODER');
+    for (const other of [...enemies]) {
+      const d = other.mesh.position.distanceTo(pos);
+      // hp: a cascade inside this blast may have killed it since the copy was taken
+      if (d < 6 && other.hp > 0) damageEnemy(other, 40 * (1 - d / 6), null, false, null, null, 'ENEMY');
+    }
+  }
+  detonating.length = 0;
+}
 const STREAKS = { 5: '⚡ RAMPAGE', 8: '🔥 UNSTOPPABLE', 12: '💀 GODLIKE' };
 function killEnemy(enemy, kw, kdist, src) {
   const isBoss = enemy.type === 'boss';
@@ -4001,8 +4022,8 @@ function update(dt) {
   if (wantFire) fireWeapon();
 
   // ----- enemies -----
-  // Indexed backwards loop: exploders can remove themselves (and chain-kill
-  // neighbours) mid-iteration.
+  // Nothing in here may remove an enemy: a list that shrinks under the loop leaves the index
+  // past its end, or steps someone twice. A lapsed fuse is queued for detonateExploders().
   for (let ei = enemies.length - 1; ei >= 0; ei--) {
     const e = enemies[ei];
     const toP = _tmpA.set(player.pos.x - e.mesh.position.x, 0, player.pos.z - e.mesh.position.z);
@@ -4129,19 +4150,7 @@ function update(dt) {
       // so an imminent blow reads on sight (no HP knowledge needed).
       e.fuse -= dt;
       e.vis.setState('fuse', e.fuse, t);
-      if (e.fuse <= 0) {
-        const pos = e.mesh.position.clone();
-        burst(pos, 0x8aff3a, 30, 22, 0.28); sfx.explode();
-        state.shake = Math.min(0.6, state.shake + 0.35);
-        e.vis.die(); enemies.splice(ei, 1);
-        const pd = player.pos.distanceTo(pos);
-        if (pd < 6) damagePlayer(30 * (1 - pd / 6), pos, (e.elite ? 'ELITE ' : '') + 'EXPLODER');
-        for (const other of [...enemies]) {
-          const d = other.mesh.position.distanceTo(pos);
-          if (d < 6) damageEnemy(other, 40 * (1 - d / 6), null, false, null, null, 'ENEMY');
-        }
-        continue;
-      }
+      if (e.fuse <= 0) { detonating.push(e); continue; }   // blows up after the loop
     } else if (e.type === 'wasp') {
       // WASP: orbit high → telegraph (flash + warn) → dive at the spot locked when
       // the telegraph ended → climb back. Contact check is full 3D (it flies).
@@ -4309,6 +4318,7 @@ function update(dt) {
     // its attack clip through it, over the `move` pose the pursuit branch set this frame.
     if ((e.type === 'chaser' || e.type === 'splitter') && t - e._cool < CONTACT_CD) e.vis.setState('attack', (t - e._cool) / CONTACT_CD);
   }
+  if (detonating.length) detonateExploders();
   // boss health bar
   const boss = enemies.find(e => e.type === 'boss');
   if (boss) {

@@ -3,7 +3,7 @@
 //
 //   node tools/playtest/run.mjs [options]        # or: make playtest
 //
-//   --scenario soak,perf   which scenarios to run, in order (default: soak,chaos,perf,boss,medals,arena,layout,models)
+//   --scenario soak,perf   which scenarios to run, in order (default: soak,chaos,perf,boss,medals,arena,layout,models,blast)
 //   --waves N              waves to clear in run 1 before dying (default 4)
 //   --perf-wave N          wave to reach before the FPS sample (default 6)
 //   --turbo N              sim sub-steps per frame while playing, 1..8 (default 6)
@@ -51,17 +51,18 @@ import swarm from './scenarios/swarm.mjs';
 import lookdev from './scenarios/lookdev.mjs';
 import mixed from './scenarios/mixed.mjs';
 import models from './scenarios/models.mjs';
+import blast from './scenarios/blast.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..', '..');
 const OUT = join(ROOT, '.playtest');
 // `ab` is deliberately absent from the DEFAULT list below, not from this map: its default
 // baseline is HEAD, so every legitimate visual item would turn the default run red.
-const SCENARIOS = { soak, chaos, perf, boss, medals, arena, layout, models, ab, swarm, mixed, lookdev };
+const SCENARIOS = { soak, chaos, perf, boss, medals, arena, layout, models, blast, ab, swarm, mixed, lookdev };
 
 // ---------------------------------------------------------------- args
 function parseArgs(argv) {
-  const cfg = { scenario: 'soak,chaos,perf,boss,medals,arena,layout,models', waves: 4, perfWave: 6, turbo: 6, seed: 1,
+  const cfg = { scenario: 'soak,chaos,perf,boss,medals,arena,layout,models,blast', waves: 4, perfWave: 6, turbo: 6, seed: 1,
                 url: null, headless: false, keepOpen: false, saveBaseline: false, savePoses: false,
                 keepProfile: false, pointLightCap: 8, baseline: 'HEAD', noSandbox: false, uncapped: false,
                 window: '1280,860', run: '' };
