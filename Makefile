@@ -1,4 +1,4 @@
-.PHONY: serve dev schema test playtest
+.PHONY: serve dev schema test playtest models
 
 # These comments explain ONLY why each recipe is written the way it is — the
 # staging, the copies, the explicit filename. What each target gives you and when
@@ -18,8 +18,11 @@ serve:
 # _headers MUST be copied in: wrangler only applies it from INSIDE the served
 # directory (same reason the deploy workflow does `cp _headers dist/`), so
 # deleting this line drops the CSP from the local run.
+#
+# assets/*.glb is copied for the same reason: the game fetches its models from /assets/ at
+# boot, and the deploy workflow stages the identical set — keep the two copy lines in step.
 dev: schema
-	@mkdir -p dist && cp index.html _headers dist/
+	@mkdir -p dist/assets && cp index.html _headers dist/ && cp assets/*.glb dist/assets/
 	@echo "NEON STRIKE + leaderboard → http://localhost:8788  (Ctrl+C to stop)"
 	@npx wrangler pages dev
 
@@ -41,3 +44,16 @@ test:
 # (item 74). `node tools/playtest/run.mjs --help` prints the flags.
 playtest:
 	@node tools/playtest/run.mjs $(ARGS)
+
+# glTF models (item 102). Blender builds each one from a script under tools/models/ —
+# headless, factory settings, so nothing in a local Blender preference reaches the file —
+# and gltf-transform's `quantize` then writes KHR_mesh_quantization, which three's
+# GLTFLoader reads with no decoder (Draco or Meshopt would need wasm and a CSP change).
+# The CLI is pinned so a rebuild is byte-comparable. The versioned output name is the
+# asset contract's rule (CLAUDE.md → "glTF assets"), not this recipe's.
+CHASER_GLB = assets/chaser.v1.glb
+models:
+	@mkdir -p assets .playtest
+	@blender -b --factory-startup --python tools/models/chaser.py -- $(CURDIR)/.playtest/chaser.raw.glb >/dev/null
+	@npx -y @gltf-transform/cli@4.5.1 quantize .playtest/chaser.raw.glb $(CHASER_GLB) 2>/dev/null
+	@echo "built $(CHASER_GLB)"

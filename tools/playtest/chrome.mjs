@@ -27,7 +27,7 @@ export function findChrome() {
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 export async function launch({ profileDir, headless = false, keepProfile = false,
-                               noSandbox = false, window = '1280,860' } = {}) {
+                               noSandbox = false, window = '1280,860', uncapped = false } = {}) {
   const bin = findChrome();
   // A wiped profile each run is what makes a run reproducible: settings live in
   // localStorage, so a stale profile could start the game with bloom off and
@@ -63,6 +63,10 @@ export async function launch({ profileDir, headless = false, keepProfile = false
   // DevToolsActivePort. Whether the workflow actually needs it is a question for the first
   // CI run, not an assumption — see .github/workflows/ci.yml.
   if (noSandbox) args.unshift('--no-sandbox');
+  // `--uncapped` (item 102): rAF runs as fast as the frame can be produced, so two builds
+  // that both hold 60 Hz still report different numbers. Opt-in, because every other FPS
+  // check in the rig is against a baseline recorded capped.
+  if (uncapped) args.unshift('--disable-frame-rate-limit', '--disable-gpu-vsync');
 
   const proc = spawn(bin, args, { stdio: 'ignore', detached: false });
   proc.on('error', e => { throw e; });

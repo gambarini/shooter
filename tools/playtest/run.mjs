@@ -16,6 +16,9 @@
 //   --no-sandbox           drop Chrome's sandbox — for CI containers only, never locally
 //   --window WxH           Chrome's window size (default 1280,860). The perf baseline is
 //                          only comparable at the default — move it for headless logic runs only
+//   --uncapped             no frame-rate limit and no vsync, so an FPS number is the frame's
+//                          cost rather than the display's refresh rate — for `swarm`'s
+//                          build-vs-build comparison. Never with --save-baseline
 //   --keep-open            leave Chrome up afterwards to poke at the failure
 //   --save-poses           `ab` only: write every pose to .playtest/ even on a pass, so the
 //                          six camera angles can be reviewed rather than trusted
@@ -32,7 +35,7 @@ import { fileURLToPath } from 'node:url';
 import { attachToPage } from './cdp.mjs';
 import { launch } from './chrome.mjs';
 import { serve } from './server.mjs';
-import { SNAPSHOT } from './probes.mjs';
+import { SNAPSHOT, BOOTED } from './probes.mjs';
 import soak from './scenarios/soak.mjs';
 import perf from './scenarios/perf.mjs';
 import boss from './scenarios/boss.mjs';
@@ -41,19 +44,21 @@ import layout from './scenarios/layout.mjs';
 import chaos from './scenarios/chaos.mjs';
 import ab from './scenarios/ab.mjs';
 import arena from './scenarios/arena.mjs';
+import swarm from './scenarios/swarm.mjs';
+import lookdev from './scenarios/lookdev.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..', '..');
 const OUT = join(ROOT, '.playtest');
 // `ab` is deliberately absent from the DEFAULT list below, not from this map: its default
 // baseline is HEAD, so every legitimate visual item would turn the default run red.
-const SCENARIOS = { soak, chaos, perf, boss, medals, arena, layout, ab };
+const SCENARIOS = { soak, chaos, perf, boss, medals, arena, layout, ab, swarm, lookdev };
 
 // ---------------------------------------------------------------- args
 function parseArgs(argv) {
   const cfg = { scenario: 'soak,chaos,perf,boss,medals,arena,layout', waves: 4, perfWave: 6, turbo: 6, seed: 1,
                 url: null, headless: false, keepOpen: false, saveBaseline: false, savePoses: false,
-                keepProfile: false, pointLightCap: 8, baseline: 'HEAD', noSandbox: false,
+                keepProfile: false, pointLightCap: 8, baseline: 'HEAD', noSandbox: false, uncapped: false,
                 window: '1280,860' };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i], next = () => argv[++i];
@@ -68,6 +73,7 @@ function parseArgs(argv) {
     else if (a === '--headless') cfg.headless = true;
     else if (a === '--no-sandbox') cfg.noSandbox = true;
     else if (a === '--window') cfg.window = next().replace('x', ',');
+    else if (a === '--uncapped') cfg.uncapped = true;
     else if (a === '--keep-open') cfg.keepOpen = true;
     else if (a === '--save-poses') cfg.savePoses = true;
     else if (a === '--save-baseline') cfg.saveBaseline = true;
@@ -111,7 +117,7 @@ const ctx = {
   // Needed by any scenario asserting that something PERSISTS, which cannot be faked.
   async reload() {
     await cdp.send('Page.navigate', { url: ctx.url });
-    await ctx.waitFor('window.__neonReady === true', { timeout: 30_000, label: 'reboot' });
+    await ctx.waitFor(BOOTED, { timeout: 30_000, label: 'reboot' });
     await cdp.eval(readFileSync(join(HERE, 'bot.js'), 'utf8') + '\nreturn true;');
   },
   // Put the page back into the only state a scenario is entitled to assume: a freshly
@@ -164,7 +170,8 @@ try {
 
   // 2. dedicated Chrome + CDP
   chrome = await launch({ profileDir: join(HERE, '.chrome-profile'), headless: cfg.headless,
-                          keepProfile: cfg.keepProfile, noSandbox: cfg.noSandbox, window: cfg.window });
+                          keepProfile: cfg.keepProfile, noSandbox: cfg.noSandbox, window: cfg.window,
+                          uncapped: cfg.uncapped });
   cdp = await attachToPage(chrome.port);
   await Promise.all([cdp.send('Runtime.enable'), cdp.send('Log.enable'),
                      cdp.send('Network.enable'), cdp.send('Page.enable')]);
@@ -206,7 +213,7 @@ try {
 
   // 5. boot
   await cdp.send('Page.navigate', { url });
-  await ctx.waitFor('window.__neonReady === true', { timeout: 30_000, label: 'window.__neonReady' })
+  await ctx.waitFor(BOOTED, { timeout: 30_000, label: 'window.__neonReady + the model load' })
     .catch(() => {});
   const ready = await cdp.eval('return window.__neonReady === true;');
   ctx.check('boot: window.__neonReady === true', ready);
@@ -214,6 +221,20 @@ try {
   const version = await cdp.eval('return window.__probe && window.__probe.version;');
   ctx.check('boot: test API published', version === 1, `__probe.version=${version}`);
   if (version !== 1) throw new Error('window.__probe is missing or a different version');
+
+  // Item 102 — the chaser wears a glTF model, and a load that fails falls back to the
+  // primitive ball so a player still gets a game. That fallback is exactly what must never
+  // pass here: a green run on the primitives would be testing the wrong look. The clip
+  // names are the asset contract (CLAUDE.md, "glTF assets"), held here so an art swap that
+  // renames one goes red instead of silently freezing the chaser in its rest pose.
+  const assets = await cdp.eval('return window.__probe.assets || null;');
+  ctx.check('boot: the chaser model loaded from its .glb (not the primitive fallback)',
+            assets && assets.settled && assets.chaser === 'glb',
+            assets ? `chaser=${assets.chaser}` : 'this build predates __probe.assets (item 102)');
+  const needClips = ['idle', 'move', 'attack', 'death'];
+  ctx.check('boot: the chaser model carries the contract clips',
+            assets && needClips.every(c => assets.clips.includes(c)),
+            assets ? `clips=[${assets.clips}]` : '');
 
   // Item 89 — the GPU-leak checks rest on SNAPSHOT's reachable census, and this is the
   // tripwire under it: on a freshly booted title screen the game has leaked nothing, so
@@ -280,9 +301,10 @@ try {
 
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, 'report.json'), JSON.stringify(
-    { cfg, checks, pageErrors, pageWarnings, perf: ctx.perf ?? null, at: new Date().toISOString() }, null, 2));
+    { cfg, checks, pageErrors, pageWarnings, perf: ctx.perf ?? null, swarm: ctx.swarm ?? null, at: new Date().toISOString() }, null, 2));
 
-  if (cfg.saveBaseline && ctx.perf) {
+  // An uncapped number is not comparable to a capped one, so it never becomes the baseline.
+  if (cfg.saveBaseline && ctx.perf && !cfg.uncapped) {
     writeFileSync(join(OUT, 'baseline.json'), JSON.stringify(ctx.perf, null, 2));
     console.log(`${C.dim}baseline saved to .playtest/baseline.json${C.off}`);
   }

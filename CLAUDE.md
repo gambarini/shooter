@@ -180,6 +180,24 @@ fan-outs. `.claude/skills/roadmap-item/SKILL.md` owns the modes and what each on
   orientation belong to its `ENEMY_VISUALS` factory and the `EnemyVisual` state tables.
   Game code moves `e.mesh` (the visual's root) and calls `flash` / `setState` / `tint` /
   `idle` — it never writes `e.vis.body.material` or a scale itself.
+- **glTF assets** (item 102) — what a model file must be. The loading half is the "glTF
+  models" block in `index.html`; the build is `make models` (a Blender script under
+  `tools/models/`, then `gltf-transform quantize`).
+  - glTF 2.0 binary, +Y up, 1 unit = 1 m, transforms applied, origin where the code puts the
+    enemy today (its centre, not its feet), front facing +Z (Blender's -Y).
+  - Material **names** are slots, replaced on load by the game's own materials: `hull` (the
+    lit, flashing, elite-tinted shell), `core`, `glow`. Every mesh uses one of the three. No
+    textures or images: GLTFLoader turns them into `blob:` URLs, which the CSP refuses.
+  - Clips named after states — `idle`, `move`, `windup`, `attack`, `death` — a type authors
+    the ones it has. The game scrubs them by its own clocks, never free-plays them.
+    Rigid-part (node) animation, no skinning, for anything that is not a boss.
+  - ~1–3k tris. No lights or cameras (stripped on load regardless: the point-light budget).
+  - Plain `.glb` plus `KHR_mesh_quantization` only. Draco, Meshopt and KTX2 need wasm and
+    workers, which is a CSP change.
+  - The hitbox is not the art: hits and crits land on invisible proxies with the
+    primitive's geometry, so a model cannot move a gameplay number.
+  - Files are `assets/<type>.v<N>.glb` and cached immutable. A shipped name is **never**
+    overwritten: new art is a new `vN+1` file plus the one URL in `MODEL_URL`.
 - **New enemy types**: add to the minimap colors, verify `disposeEnemy` covers their
   children, and confirm they respect `collideArena` (or deliberately don't, like WASP).
 - **New upgrades**: add to `UPGRADES` with a rarity, and verify they reset via `baseMods()`.

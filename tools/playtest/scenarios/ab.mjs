@@ -48,6 +48,7 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { serve } from '../server.mjs';
+import { BOOTED } from '../probes.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..', '..', '..');
@@ -207,7 +208,7 @@ const LINEUP_POSES = [
   { name: 'lineup-artillery', look: [20, 3, 32] },
 ];
 const NO = 0.99, YES = 0, ANGLE = 0.5;   // ANGLE puts the spawn roll at (-64, 0), far from the player
-const LINEUP = `return (async () => { const p = window.__probe;
+export const LINEUP = `return (async () => { const p = window.__probe;
   const prng = seed => { let s = seed >>> 0; return () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s);
     t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
   const rnd = prng(0x2f6b1d3), uuid = prng(0x51ed27);
@@ -354,7 +355,7 @@ function compare(a, b) {
 
 async function goto(ctx, url, label) {
   await ctx.send('Page.navigate', { url });
-  await ctx.waitFor('window.__neonReady === true', { timeout: 30_000, label: `${label} booted` });
+  await ctx.waitFor(BOOTED, { timeout: 30_000, label: `${label} booted` });
   await ctx.eval('window.__probe.driven = true; window.__probe.turbo = 1; return true;');
 }
 

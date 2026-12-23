@@ -33,8 +33,8 @@
   Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://unpkg.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'
 
 # Caching: index.html must revalidate on every request so a fresh deploy shows up
-# immediately (no stale HTML from the edge). There are no fingerprinted local
-# assets to cache long-lived — three.js comes from unpkg with its own caching.
+# immediately (no stale HTML from the edge). three.js comes from unpkg with its own
+# caching; the local glTF models are the one long-lived rule, at the bottom.
 # Pages serves "/" from index.html, so both paths get the rule; it merges with the
 # /* block above.
 /
@@ -42,3 +42,10 @@
 
 /index.html
   Cache-Control: public, max-age=0, must-revalidate
+
+# glTF models (item 102). Safe to cache for a year because every file's NAME carries its
+# version and index.html (which always revalidates) names the one it wants — the naming
+# rule that makes that true is CLAUDE.md → "glTF assets". No CSP change: the fetch is
+# same-origin (connect-src 'self').
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

@@ -226,6 +226,7 @@
     color:#05060c; background: linear-gradient(90deg,#00f0ff,#5cf0ff); border:none; padding:16px 46px;
     border-radius:10px; box-shadow:0 0 26px rgba(0,240,255,.6); transition: transform .1s, box-shadow .2s; }
   #startBtn:hover, #againBtn:hover, #titleBtn:hover { transform: scale(1.05); box-shadow:0 0 40px rgba(0,240,255,.9); }
+  #startBtn:disabled { opacity:.45; cursor:wait; transform:none; box-shadow:none; }
   /* Item 57 — secondary action next to RUN IT BACK. Same shape and hit box (touch
      parity with the primary CTA), quieter skin so the primary still reads first. */
   #overBtns { display:flex; gap:12px; justify-content:center; align-items:center; flex-wrap:wrap; }
@@ -653,6 +654,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 
 // ===========================================================================
 // Renderer / scene / camera
@@ -2283,9 +2286,13 @@ function disposeEnemy(e) { e.vis.dispose(); }
 //            the position/rotation code and the harness. Its transform is exactly what the
 //            old hull mesh carried (position, Euler XYZ, scale) and every part hangs off
 //            it at the local offset it had as the hull's child, so the frame is unchanged.
-//   body     the hull Mesh — the hitscan target (the raycast is non-recursive, so it has
-//            to be a Mesh, never the root Group).
-//   core     the crit target; a shot whose ray passes through it crits.
+//   body     the hull Mesh — what flash() and tint() light up.
+//   core     the core Mesh.
+//   hit      the hitscan target (the raycast is non-recursive, so it has to be a Mesh,
+//            never the root Group). `body` unless the look is a model (item 102): then an
+//            invisible proxy on the primitive's geometry, so the hitbox is a gameplay
+//            number the art cannot move.
+//   crit     the crit target, `core` by default; a shot whose ray passes through it crits.
 //   flash(k)               the hit flash: k > 0 is the 0.12 s hit, 0 the resting glow.
 //   setState(name, p, t)   a named state, driven by the state machine's own clock `p`
 //                          (a 0..1 progress, or the seconds left in a timer) and the sim
@@ -2299,15 +2306,19 @@ function disposeEnemy(e) { e.vis.dispose(); }
 const REST_EI = 0.9, HIT_EI = 2.2, HIT_SWELL = 1.15;
 const EXPLODER_FUSE = 0.55;   // seconds from ignition to blast
 class EnemyVisual {
-  constructor({ body, core, base = 1, hue, restY = 1.6, bobAmp = 0.3, spins = true, tumble = true, states = {} }) {
+  constructor({ body, core, hit = body, crit = core, model = null, base = 1, hue, restY = 1.6, bobAmp = 0.3,
+                spins = true, tumble = true, states = {} }) {
     this.root = new THREE.Group();
-    this.body = body; this.core = core; this.base = base; this.hue = hue;
+    this.body = body; this.core = core; this.hit = hit; this.crit = crit; this.base = base; this.hue = hue;
     this.restY = restY; this.bobAmp = bobAmp; this.spins = spins; this.tumble = tumble; this.states = states;
-    this.root.add(body, core);
+    this.restEI = REST_EI;   // the hull's resting glow, between hit flashes
+    // A model brings its own hierarchy (body and core sit somewhere inside it) plus the two
+    // proxies; a primitive look is just its two meshes.
+    if (model) this.root.add(model, hit, crit); else this.root.add(body, core);
     this.root.scale.setScalar(base);
   }
   flash(k) {
-    this.body.material.emissiveIntensity = k > 0 ? HIT_EI : REST_EI;
+    this.body.material.emissiveIntensity = k > 0 ? HIT_EI : this.restEI;
     this.root.scale.setScalar(k > 0 ? this.base * HIT_SWELL : this.base);
   }
   setState(name, p, t) { const f = this.states[name]; if (f) f(this, p, t); }
@@ -2378,11 +2389,128 @@ const BOSS_STATES = {
 const enemyHull = (geo, color, emissive, ei = 0.9, metalness = 0.4, roughness = 0.3) =>
   new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, emissive, emissiveIntensity: ei, metalness, roughness, flatShading: true }));
 const enemyCore = (r, color, seg = 8) => new THREE.Mesh(new THREE.SphereGeometry(r, seg, seg), new THREE.MeshBasicMaterial({ color }));
+// ---------------------------------------------------------------------------
+// glTF models (item 102) — a type's look loaded from assets/ instead of built from
+// primitives. What a file must be is CLAUDE.md's "glTF assets" contract; this is the
+// loading half. The pilot type is CHASER; every other type stays primitive until 103.
+//
+//   • Loaded once at boot, and a run cannot start until the load settles (`assets.settled`
+//     — the title's ENTER ARENA reads LOADING until then). A failed load falls back to the
+//     primitive look so a player behind a broken asset still gets a game; the playtest
+//     refuses that fallback, so it can never be what a green run tested.
+//   • The file's material slots (`hull` / `core` / `glow`) are REPLACED per enemy with the
+//     game's own materials, so the elite tint, the hit flash and the bloom work unchanged.
+//     Lights and cameras in the file are stripped on load (the point-light budget).
+//   • The hitbox is not the art: `hit` and `crit` are invisible proxies on the primitive's
+//     own geometry and core radius, so new art can never move a gameplay number.
+//   • Pooled: one clone per slot, its AnimationMixer and every clipAction built with it, a
+//     kill hands the slot back, and the pool survives restarts (like the particle pool).
+//     update(dt) never clones, builds an action or allocates — it sets weights and times.
+//   • Clips are SCRUBBED, never free-played: each state passes its own clock, so a clip
+//     cannot drift from the gameplay it shows, and a paused game holds the pose.
+//   • The loaded geometries are shared by every clone: they join SHARED_ENEMY_GEO, so
+//     dispose never frees them and the GPU census credits them.
+// ---------------------------------------------------------------------------
+const MODEL_URL = { chaser: 'assets/chaser.v1.glb' };
+const models = { chaser: null };                         // { scene, clips } once loaded
+const assets = { settled: false, chaser: 'loading' };    // 'loading' | 'glb' | 'fallback'
+const CHASER_CRIT_GEO = new THREE.SphereGeometry(0.45, 8, 8);   // the primitive core's exact volume
+SHARED_ENEMY_GEO.add(CHASER_CRIT_GEO);
+const HIT_PROXY_MAT = new THREE.MeshBasicMaterial({ visible: false });   // raycastable, never drawn
+const CHASER_PREWARM = 32;   // a wave-14 SWARM peaks in the mid-20s on screen
+const chaserVisPool = [], chaserVisLive = [];
+// A model's hull rests far darker than a primitive's: at REST_EI the whole hull blooms to
+// one flat shape and the parts that make the silhouette (the glow-slot edge lines, the core
+// eyes) vanish into it. Dark hull, bright parts. The hit flash still goes to HIT_EI.
+const MODEL_HULL_EI = 0.28;
+const CONTACT_CD = 0.6;      // seconds between a melee enemy's contact hits — also the chaser's bite clip
+class GltfVisual extends EnemyVisual {
+  constructor(src) {
+    const model = cloneSkinned(src.scene);
+    const hull = new THREE.MeshStandardMaterial({ color: 0x1a0a16, emissive: 0xffffff, emissiveIntensity: MODEL_HULL_EI,
+                                                  metalness: 0.4, roughness: 0.3, flatShading: true });
+    const coreMat = new THREE.MeshBasicMaterial(), glowMat = new THREE.MeshBasicMaterial();
+    let body = null, core = null;
+    model.traverse(o => {
+      if (!o.isMesh) return;
+      const slot = o.material.name;
+      o.material = slot === 'core' ? coreMat : slot === 'glow' ? glowMat : hull;
+      if (slot === 'core') core = o; else if (slot === 'hull' && !body) body = o;
+    });
+    if (!body || !core) throw new Error('glTF model has no hull or core slot');
+    super({ body, core, model, hit: new THREE.Mesh(chaserGeo, HIT_PROXY_MAT), crit: new THREE.Mesh(CHASER_CRIT_GEO, HIT_PROXY_MAT),
+            spins: false, states: CHASER_STATES });
+    this.restEI = MODEL_HULL_EI;
+    this.glow = glowMat;
+    this.mixer = new THREE.AnimationMixer(model);
+    this.clips = {};
+    for (const c of src.clips) { const a = this.mixer.clipAction(c); a.play(); a.setEffectiveWeight(0); this.clips[c.name] = a; }
+  }
+  // Make a pooled slot this spawn's enemy: reset everything a dead one could still carry.
+  reuse(tint, scale) {
+    this.hue = tint; this.base = scale;
+    this.body.material.emissive.setHex(tint); this.body.material.emissiveIntensity = this.restEI;
+    this.core.material.color.setHex(tint); this.glow.color.setHex(tint);
+    this.root.rotation.set(0, 0, 0); this.root.scale.setScalar(scale);
+    this.play('move', 0);
+    return this;
+  }
+  // Pose clip `name` at `time` seconds (wrapped), every other clip at zero weight.
+  // A clip the file lacks poses nothing, which is the rest pose.
+  play(name, time) {
+    for (const k in this.clips) this.clips[k].setEffectiveWeight(k === name ? 1 : 0);
+    const a = this.clips[name];
+    if (a) a.time = time % a.getClip().duration;
+    this.mixer.update(0);
+  }
+  // A kill returns the slot instead of freeing it: materials and mixer live with the slot.
+  dispose() {
+    scene.remove(this.root);
+    const i = chaserVisLive.indexOf(this); if (i >= 0) chaserVisLive.splice(i, 1);
+    chaserVisPool.push(this);
+  }
+}
+// CHASER never stops pursuing, so `move` is its whole life except the beat after a contact
+// hit. `move` gets the yaw toward its heading (the model has a face; the primitive ball
+// tumbled) and its own clock; `attack` the 0..1 progress through the contact cooldown.
+const CHASER_STATES = {
+  move: (v, yaw, clock) => { v.root.rotation.y = yaw; v.play('move', clock); },
+  attack: (v, p) => { const a = v.clips.attack; v.play('attack', a ? p * a.getClip().duration : 0); },
+};
+function acquireChaserVisual(tint, scale) {
+  const v = (chaserVisPool.pop() || new GltfVisual(models.chaser)).reuse(tint, scale);
+  chaserVisLive.push(v);
+  return v;
+}
+function loadModels() {
+  new GLTFLoader().load(MODEL_URL.chaser, gltf => {
+    const strip = [];
+    gltf.scene.traverse(o => { if (o.isLight || o.isCamera) strip.push(o); else if (o.isMesh) SHARED_ENEMY_GEO.add(o.geometry); });
+    for (const o of strip) o.removeFromParent();
+    const src = { scene: gltf.scene, clips: gltf.animations };
+    // Prewarm before publishing: a file that cannot be cloned into a visual throws here,
+    // inside the loader's own try, and lands in the fallback below instead of mid-wave.
+    for (let i = 0; i < CHASER_PREWARM; i++) chaserVisPool.push(new GltfVisual(src));
+    models.chaser = src;
+    settleAssets('glb');
+  }, undefined, err => {
+    console.warn('NEON STRIKE: the chaser model did not load — using the primitive look.', err);
+    chaserVisPool.length = 0;
+    settleAssets('fallback');
+  });
+}
+function settleAssets(chaser) {
+  assets.chaser = chaser; assets.settled = true;
+  const b = document.getElementById('startBtn');
+  b.disabled = false; b.textContent = '► ENTER ARENA';
+}
+
 // One factory per look. `tint` is the hull glow (elite-blended for regulars), `scale`
 // the elite size. Factories draw no Math.random: the spawn functions' roll order is what
 // `--seed` and the `ab` lineup depend on.
 const ENEMY_VISUALS = {
-  chaser:   (tint, scale) => new EnemyVisual({ body: enemyHull(chaserGeo, 0x1a0a16, tint), core: enemyCore(0.45, tint), base: scale, hue: tint }),
+  chaser:   (tint, scale) => models.chaser ? acquireChaserVisual(tint, scale)
+                                          : new EnemyVisual({ body: enemyHull(chaserGeo, 0x1a0a16, tint), core: enemyCore(0.45, tint), base: scale, hue: tint }),
   shooter:  (tint, scale) => new EnemyVisual({ body: enemyHull(shooterGeo, 0x1a0a16, tint), core: enemyCore(0.45, tint), base: scale, hue: tint, states: SHOOTER_STATES }),
   exploder: (tint, scale) => new EnemyVisual({ body: enemyHull(exploderGeo, 0x1a0a16, tint), core: enemyCore(0.45, tint), base: scale, hue: tint, states: EXPLODER_STATES }),
   wasp: (tint, scale) => {
@@ -3119,8 +3247,8 @@ function fireWeapon() {
   // hitscan (1 or many pellets) — build the target list once, not once per pellet.
   // Cores are separate targets: hitting one is a crit.
   _hitTargets.length = 0;
-  // The hull Mesh, never the root Group: intersectObjects is non-recursive.
-  for (const e of enemies) { _hitTargets.push(e.vis.body); _hitTargets.push(e.vis.core); }
+  // The hit Mesh, never the root Group: intersectObjects is non-recursive.
+  for (const e of enemies) { _hitTargets.push(e.vis.hit); _hitTargets.push(e.vis.crit); }
   for (const o of obstacles) _hitTargets.push(o.mesh);
   for (const wl of walls) _hitTargets.push(wl);
   _hitTargets.push(floor);
@@ -3136,7 +3264,7 @@ function fireWeapon() {
     let end = origin.clone().add(dir.clone().multiplyScalar(w.range));
     if (hits.length) {
       const hit = hits[0]; end = hit.point.clone();
-      const enemy = enemies.find(e => e.vis.body === hit.object || e.vis.core === hit.object);
+      const enemy = enemies.find(e => e.vis.hit === hit.object || e.vis.crit === hit.object);
       if (enemy) {
         if (bulwarkBlocks(enemy, dir)) {
           burst(hit.point, 0xffd9a0, 6, 10); sfx.clink();   // shield spark — no damage, no ricochet
@@ -3147,7 +3275,7 @@ function fireWeapon() {
         } else {
           // The core sits inside the hull, so the first hit is the hull surface;
           // it's a crit when the same ray also passes through that enemy's core.
-          const crit = hits.some(h => h.object === enemy.vis.core);
+          const crit = hits.some(h => h.object === enemy.vis.crit);
           state.stats.hits++;
           damageEnemy(enemy, w.damage * mods.damage * (crit ? mods.crit : 1), hit.point, crit, w, hit.distance);
           if (mods.ricochet && w.name === 'BLASTER') ricochetFrom(enemy, hit.point, w);
@@ -3920,6 +4048,7 @@ function update(dt) {
       e.mesh.position.x += toP.x * e.speed * dt;
       e.mesh.position.z += toP.z * e.speed * dt;
       if (e.type === 'exploder' && dist < 3.4) { e.fuse = EXPLODER_FUSE; sfx.warn(); }
+      if (e.type === 'chaser') e.vis.setState('move', Math.atan2(toP.x, toP.z), e.bob / 3);
     }
 
     e.bob += dt * 3;
@@ -3953,7 +4082,7 @@ function update(dt) {
     if (e.introT > 0) { e.introT -= dt; e.vis.setState('intro', e.introT); }
 
     if ((e.type === 'chaser' || e.type === 'boss' || e.type === 'splitter') && dist < e.radius + player.radius + 0.4) {
-      if (!e._cool || t - e._cool > 0.6) {
+      if (!e._cool || t - e._cool > CONTACT_CD) {
         e._cool = t; damagePlayer(e.type === 'boss' ? 22 : e.mini ? 8 : 12, e.mesh.position,
           // Item 72: both bosses name themselves. `bossName` is the string the title card
           // drew, so the recap always agrees with the card that announced the fight — and
@@ -3962,6 +4091,9 @@ function update(dt) {
         e.mesh.position.x -= toP.x * 2; e.mesh.position.z -= toP.z * 2;
       }
     }
+    // Item 102 — the contact cooldown is the chaser's bite: a model scrubs its attack clip
+    // through it, over the `move` pose the pursuit branch set this frame.
+    if (e.type === 'chaser' && t - e._cool < CONTACT_CD) e.vis.setState('attack', (t - e._cool) / CONTACT_CD);
   }
   // boss health bar
   const boss = enemies.find(e => e.type === 'boss');
@@ -4840,6 +4972,7 @@ function resetGame() {
 }
 
 function startGame() {
+  if (!assets.settled) return;   // item 102: the run waits on the model load (the button says LOADING)
   initAudio();
   if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
   resetGame();
@@ -4898,6 +5031,9 @@ function gameOver() {
 }
 
 document.getElementById('startBtn').addEventListener('click', startGame);
+// Item 102 — ENTER ARENA reads LOADING until the models settle (see "glTF models").
+{ const b = document.getElementById('startBtn'); b.disabled = true; b.textContent = 'LOADING…'; }
+loadModels();
 document.getElementById('againBtn').addEventListener('click', () => {
   // A first-timer who typed a name but never hit SUBMIT would otherwise lose the
   // run: submit it first (no-op in every other case), then restart. Safe because
@@ -4979,9 +5115,9 @@ window.__probe = {
   get reloading()     { return reloading; },
   // --- pooled entities: every live list and its free list, for the leak probes ---
   live:  { enemies, particles, tracers, dmgNumbers, shockRings, flashes, gibs,
-           trailSegs, waspTrail, rockets, enemyShots, pickups, mortarMarks },
+           trailSegs, waspTrail, rockets, enemyShots, pickups, mortarMarks, chaserVis: chaserVisLive },
   pools: { particlePool, tracerPool, dmgNumberPool, shockRingPool, flashPool, gibPool,
-           trailSegPool, waspTrailPool, rocketPool, enemyShotPool, mortarMarkPool },
+           trailSegPool, waspTrailPool, rocketPool, enemyShotPool, mortarMarkPool, chaserVisPool },
   // Item 89 — the GPU resources this module creates ONCE and never disposes, plus the
   // composer that owns every post-processing render target. The playtest's leak check
   // works by subtraction: a resource the renderer still holds that the game can no
@@ -4995,9 +5131,18 @@ window.__probe = {
   // census covers every counted resource, so the omission reads as a leak from the first
   // frame that draws the thing — at boot for anything on screen at the title card, and
   // otherwise on every check from that frame on, rather than one run in five.
-  gpuShared: [PILLAR_GEO, TRACER_GEO, TRACER_TEX, PARTICLE_GEO, SHOCK_GEO, SCORCH_GEO, SCORCH_TEX,
-              GIB_GEO, TRAIL_GEO, ROCKET_GEO, ENEMY_SHOT_GEO, PICKUP_BEACON_GEO, BEACON_ALPHA,
-              MORTAR_RING_GEO, MORTAR_ZONE_GEO, FLASH_TEX, flashTex, ...SHARED_ENEMY_GEO, composer],
+  //
+  // A getter since item 102: a loaded model's geometries join SHARED_ENEMY_GEO when the
+  // load lands, after this object is built, and a spread taken at boot would miss them.
+  get gpuShared() {
+    return [PILLAR_GEO, TRACER_GEO, TRACER_TEX, PARTICLE_GEO, SHOCK_GEO, SCORCH_GEO, SCORCH_TEX,
+            GIB_GEO, TRAIL_GEO, ROCKET_GEO, ENEMY_SHOT_GEO, PICKUP_BEACON_GEO, BEACON_ALPHA,
+            MORTAR_RING_GEO, MORTAR_ZONE_GEO, FLASH_TEX, flashTex, ...SHARED_ENEMY_GEO, composer];
+  },
+  // Item 102 — the model load. `settled` gates the start; `chaser` says what the chaser is
+  // wearing ('glb' or the primitive 'fallback'), and `clips` what the file brought, so the
+  // harness can hold the asset contract's clip names.
+  get assets() { return { ...assets, clips: models.chaser ? models.chaser.clips.map(c => c.name) : [] }; },
   // --- control ---
   fn: { startGame, resetGame, gameOver, startWave, showUpgrades, pickUpgrade, rerollUpgrades,
         selectWeapon, reload, togglePause, damagePlayer, returnToTitle, awardMedal,

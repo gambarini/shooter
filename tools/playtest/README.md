@@ -36,6 +36,7 @@ Before believing any FPS number:
 | Check | Catches |
 | --- | --- |
 | `window.__neonReady`, `__probe.version` | a dead CDN import, a boot exception |
+| **the chaser model loaded from its `.glb`, with the contract clips** | a missing or broken model that fell back to the primitive look — the fallback keeps a player's game alive, so without this a green run could be testing the wrong chaser (item 102) |
 | **run 1 → run 2 state diff** | any per-run field a new item forgot to clear in `resetGame` — reported **by name** |
 | **GPU census, on every restart leg** | a geometry or texture the renderer still holds that the game can no longer reach — a dropped `dispose`, or a shared resource missing from `__probe.gpuShared` |
 | pool conservation | a pooled object dropped instead of returned to its free list |
@@ -119,6 +120,46 @@ Three things the game itself had to learn, all in `probe` near the input handler
   change. Same `--seed` means the same waves, upgrade cards and mutators, so a failure is
   reproducible instead of anecdotal.
 
+## Booted means the models have loaded (item 102)
+
+The game loads its glTF models at boot, and until they settle ENTER ARENA is disabled and
+`startGame()` returns early. A scenario that clicked through before then would wait forever
+on a run that never began. So every wait for a page to boot — the first boot, `reload()`,
+and `ab`'s `goto()` — waits on `BOOTED` from `probes.mjs`, never on `__neonReady` alone.
+`BOOTED` treats a build older than item 102 (no `__probe.assets`) as settled, so `ab`
+baselines and `--url` against an older deploy still boot.
+
+Pooled enemy visuals are also in the pool-conservation law (`chaserVis` ↔
+`chaserVisPool`), and the GPU census walks a pooled visual through its `root`.
+
+## `swarm`, and why it runs uncapped (item 102)
+
+`perf` samples a mixed wave 6, where a change to how ONE type renders is diluted by every
+other type. `swarm` forces wave 14 with the SWARM mutator, which puts 20+ chasers on screen,
+and samples FPS there. It is a report, not a gate: it is not in the default list and never
+writes `baseline.json`. Its job is to give a number to compare against the same scenario
+on the previous build, recorded in the Session Log.
+
+On a vsync-capped machine both builds read 59.9, which tells you nothing. `--uncapped`
+launches Chrome with `--disable-frame-rate-limit --disable-gpu-vsync`, so the median
+measures the frame's real cost. An uncapped run is never saved as the baseline, because
+every other FPS check is against one recorded capped.
+
+## `lookdev`: judge a model in the game, not in Blender (item 102)
+
+The chaser's first blockout looked fine in Blender and read as "a circle with a ball inside"
+in play. A chaser always faces the player, so its jaws pointed straight down the camera
+and foreshortened to nothing, and its halo ring framed the bloomed hull. `lookdev` stages
+`ab`'s lineup (every type, frozen, same light and floor) and photographs the subject at
+play distances: 14 m (where you first see it), 6 m (the dodge), a quarter view, and
+6 m again with the attack clip at its widest. A model
+that only reads side-on reads nowhere. It asserts nothing; the pictures are for the human
+half. Add a type's views to its `VIEWS` when its model lands (103, 104).
+
+`--save-poses` on `ab` cannot do this job, because its lineup poses frame the whole crowd at
+long range. Also, the pane browser in the desktop app throttles rAF while it is hidden, so
+its screenshots go stale. Use this scenario, not the pane.
+
 ## Scenarios are order-independent (item 73)
 
 `run.mjs` calls **`ctx.resetPage()` before every scenario**, and follows it with a
@@ -166,6 +207,8 @@ re-record it with `--save-baseline` rather than loosening the 0.8 tolerance.
     make playtest ARGS="--scenario ab --baseline v0.21.5"   diff the frame against a git ref
     make playtest ARGS="--scenario ab --save-poses"        write every pose even on a pass
     make playtest ARGS="--save-baseline"      record this machine's perf numbers
+    make playtest ARGS="--scenario swarm --uncapped"   FPS on a wave-14 SWARM, vsync off
+    make playtest ARGS="--scenario lookdev"   close-ups of the chaser model → .playtest/lookdev-*.png
     make playtest ARGS="--headless"           SwiftShader: logic and leaks only, FPS meaningless
     make playtest ARGS="--no-sandbox"        drop Chrome's sandbox — CI containers only
     make playtest ARGS="--window 800,600"    smaller canvas; headless logic runs only
@@ -197,6 +240,8 @@ would also wipe the medals, best score and name saved in the profile you kept.
     scenarios/medals.mjs medal awards, the toast queue and the recap grid (item 41)
     scenarios/arena.mjs  the arena reconfiguring between waves (item 82)
     scenarios/layout.mjs card reachability on short/touch viewports (item 67)
+    scenarios/swarm.mjs  FPS on a chaser-heavy wave, for build-vs-build (item 102; opt-in)
+    scenarios/lookdev.mjs close-ups of one enemy model at play distances (item 102; opt-in)
 
 To add a check, add a field to `SNAPSHOT` in `probes.mjs` and assert on it — that is the
 cheap path, and it is cheap on purpose. A new scenario is a file in `scenarios/`

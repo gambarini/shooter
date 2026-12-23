@@ -3,6 +3,12 @@
 // Every probe reads window.__probe and nothing else. Adding a check should mean
 // adding a field here, not teaching the harness a new heuristic.
 
+// Booted = the engine is up AND the model load has settled (item 102): until then ENTER
+// ARENA is disabled and startGame() returns early, so a scenario that clicked through
+// before it would hang on a run that never began. A build older than item 102 has no
+// `__probe.assets`, and counts as settled.
+export const BOOTED = 'window.__neonReady === true && (!window.__probe.assets || window.__probe.assets.settled)';
+
 // One structured snapshot of everything worth asserting on. Used as the tail of an
 // eval, so it must `return` (cdp.eval wraps the whole expression in an IIFE).
 export const SNAPSHOT = `
@@ -34,7 +40,8 @@ export const SNAPSHOT = `
     for (const m of mats) mat(m);
     if (o.shadow && o.shadow.map) rt(o.shadow.map);   // lazily allocated on the first shadow frame
   };
-  const walk = e => { const o = e && (e.mesh || e.sprite || e.group || e); if (o && o.traverse) o.traverse(hold); };
+  // e.root: a pooled enemy visual (item 102 GltfVisual), held in its pool as itself.
+  const walk = e => { const o = e && (e.mesh || e.sprite || e.group || e.root || e); if (o && o.traverse) o.traverse(hold); };
   // The composer is handed over as one object, so the census digs for the resources
   // hanging off its passes rather than naming three.js's own field layout. Depth-limited
   // and cycle-guarded; Object3Ds hand back to the traverse above, and the renderer and
@@ -159,6 +166,7 @@ export const POOL_PAIRS = {
   shockRings: 'shockRingPool', flashes: 'flashPool', gibs: 'gibPool',
   trailSegs: 'trailSegPool', waspTrail: 'waspTrailPool',
   rockets: 'rocketPool', enemyShots: 'enemyShotPool',
+  chaserVis: 'chaserVisPool',   // item 102: pooled glTF chaser visuals
 };
 
 // live + free is the number of objects that pool ever minted. Pools only grow, so

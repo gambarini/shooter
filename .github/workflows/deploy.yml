@@ -68,7 +68,9 @@ jobs:
       - name: Stamp version + stage dist
         # dist/ holds exactly what the live site serves. Staging it (rather than
         # publishing the repo root) is what keeps CLAUDE.md, PLAN.md, README.md
-        # and the Makefile off the live URL.
+        # and the Makefile off the live URL. Only *.glb is copied out of assets/
+        # (item 102): the game fetches its models from there, and anything else that
+        # lands in that folder stays off the live URL too. `make dev` stages the same.
         #
         # Keep the sed pattern scoped to ">__VERSION__<" (the badge divs), NOT a
         # bare "__VERSION__" — a bare match also rewrites the JS placeholder
@@ -81,6 +83,7 @@ jobs:
           mkdir -p dist
           sed "s/>__VERSION__</>$VER</" index.html > dist/index.html
           cp _headers dist/
+          mkdir -p dist/assets && cp assets/*.glb dist/assets/
 
       # v4 is the Node 24 release (v3 targeted Node 20). Its ONLY other breaking
       # change is that the default wrangler version became v4/`latest` — a no-op
