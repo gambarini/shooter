@@ -379,7 +379,7 @@ diff and item 43's seeded daily challenge. Four things it must keep doing:
   make the whole leg vacuous.
 
 `ab` (item 65) is the shape for a scenario that compares the game against **itself at
-another commit**. It serves `git show <ref>:index.html` from a second port, walks six fixed arena
+another commit**. It serves the ref's `index.html` and `assets/` from git on a second port, walks six fixed arena
 camera poses on each build, and scores a mean absolute difference per pose — replacing "run
 the old one on :8001 and squint at two windows", which is a judgement nobody repeats on the
 fifth pose. It is deliberately **not in the default scenario list**: its default baseline is

@@ -438,9 +438,18 @@ export default async function ab(ctx) {
                        `for this run — symmetric and unpinned beats pinned-vs-unpinned, which scored ` +
                        `up to 1.1 MAD on phase alone. No tile assertion at this floor.`);
 
-  const dir = join(OUT, 'ab-baseline');
+  const dir = join(OUT, `ab-baseline${cfg.run}`);   // per --run: two may be going at once
+  // Emptied first: another ref's models left here would dress this one in the wrong art.
+  rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'index.html'), baselineSrc);
+  // Item 110: the ref's own models, from git and not the working tree. Without them every
+  // load 404s, the baseline falls back to primitives, and the lineup compares two art styles.
+  const git = (...args) => execFileSync('git', args, { cwd: ROOT, maxBuffer: 1 << 28 });
+  for (const file of git('ls-tree', '-r', '--name-only', ref, '--', 'assets').toString().split('\n').filter(Boolean)) {
+    mkdirSync(dirname(join(dir, file)), { recursive: true });
+    writeFileSync(join(dir, file), git('show', `${ref}:${file}`));
+  }
   let baselineServer = null;
 
   try {
@@ -490,6 +499,13 @@ export default async function ab(ctx) {
                 `__probe.version=${version} — the ref predates the harness, pick a newer one`);
       return;
     }
+    // The fallback keeps a player's game alive, and here it would only read as a changed frame.
+    // A ref from before item 102 has no models and publishes no list: nothing to hold it to.
+    const bare = await ctx.eval(`const a = window.__probe.assets;
+      if (!a) return [];
+      const looks = a.types ? Object.entries(a.types).map(([k, t]) => [k, t.look]) : [['chaser', a.chaser]];   // item 102 had one
+      return looks.filter(l => l[1] !== 'glb').map(l => l[0]);`);
+    ctx.check(`ab: baseline ${ref} wears its own models`, !bare.length, bare.length ? `fell back to primitives: ${bare.join(' ')}` : '');
     // The source-read above decided the mode; the loaded page confirms it. If these ever
     // disagree the A-vs-A floor was measured in a different mode from the comparison, which
     // is exactly the kind of quiet mismatch this scenario exists to make loud.
