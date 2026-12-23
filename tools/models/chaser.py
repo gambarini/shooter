@@ -77,8 +77,7 @@ clip('idle', 60, pose((0, 0, 0, 0, 1), (30, 0.06, 6, 0, 0.9), (60, 0, 0, 0, 1)))
 clip('move', 18, pose((0, 0.02, 0, 0, 1), (9, 0.22, 14, 0, 1), (18, 0.02, 0, 0, 1)))
 # attack — 0.6 s, the contact cooldown: jaw wide, eyes flared, lunge, snap shut.
 clip('attack', 18, pose((0, 0.02, 0, 0, 1), (4, 0.6, 30, 0.3, 1.35), (8, 0, -8, 0.35, 1.35), (18, 0.02, 0, 0, 1)))
-# death — 0.5 s: the face comes apart and the eyes go out. In the file per the contract;
-# item 102 does not drive it (a kill removes the enemy on the frame it dies).
+# death — 0.5 s: the face comes apart and the eyes go out.
 clip('death', 15, pose((0, 0, 0, 0, 1), (15, 1.0, 60, -0.4, 0.1)))
 
 export()

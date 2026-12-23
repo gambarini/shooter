@@ -36,7 +36,7 @@ const STATES = [
 
 export default async function models(ctx) {
   await ctx.eval(STAGE(10), { awaitPromise: true });
-  // One eval per type, not one for the lot: a CDP call has 30 s, and the bosses' death clips
+  // One eval per type, not one for the lot: a CDP call has 30 s, and the death clips
   // need real frames, which a loaded machine hands out slowly.
   const rows = [];
   for (const type of new Set(STATES.map(s => s[0]))) rows.push(...await ctx.eval(`return (async () => { const p = window.__probe, S = window.__stage, out = [];
@@ -62,15 +62,14 @@ export default async function models(ctx) {
       await S.frames(3);
       const held = Object.keys(v.clips).filter(k => v.clips[k].getEffectiveWeight() > 0).join('+');
       p.fn.damageEnemy(e, 1e9, null, false, null, 0, 'HARNESS'); S.hold();
-      // A boss holds its slot through its death clip. Let real frames run it out, and see it did.
-      let died = true;
-      if (v.deathT) {
-        p.fixedDt = 0.05; await S.frames(4);
-        died = p.live.dying.includes(v) && v.clips.death.getEffectiveWeight() === 1 && !p.enemies.includes(e);
-        await S.frames(24); p.fixedDt = 0;
-        died = died && !p.live.dying.length;
-      }
-      const slot = p.pools[kind + 'VisPool'], back = slot[slot.length - 1] === v;
+      // It holds its slot through its death clip. Let real frames run it out, and see it did.
+      const slot = p.pools[kind + 'VisPool'];
+      p.fixedDt = 0.05; await S.frames(4);
+      let died = p.live.dying.includes(v) && !slot.includes(v) && v.clips.death.getEffectiveWeight() === 1 && !p.enemies.includes(e);
+      await S.frames(24); p.fixedDt = 0;
+      died = died && !p.live.dying.length;
+      // Exactly once: a slot handed back twice would dress two live enemies in one model.
+      const back = slot.filter(x => x === v).length === 1 && !p.live[kind + 'Vis'].includes(v);
       v.reuse(hue, v.base);   // what the next acquire does to this very slot
       out.push({ id: kind + '.' + state, clip, held, died, back, clean: look(v) === fresh[kind] });
     }
@@ -80,7 +79,7 @@ export default async function models(ctx) {
   const wrong = rows.filter(r => r.held !== r.clip), lost = rows.filter(r => !r.back), dirty = rows.filter(r => !r.clean);
   ctx.check('models: every state is posed by its own clip', !wrong.length, wrong.length ? list(wrong) : `${rows.length} states over ${new Set(STATES.map(s => s[0])).size} types`);
   const undead = rows.filter(r => !r.died);
-  ctx.check('models: a killed boss plays its death clip, then lets go', !undead.length, list(undead));
-  ctx.check('models: a kill in any state returns the slot to its pool', !lost.length, list(lost));
+  ctx.check('models: a kill in any state plays the death clip, then lets go', !undead.length, list(undead));
+  ctx.check('models: a kill in any state returns the slot to its pool, once', !lost.length, list(lost));
   ctx.check('models: a reused slot carries nothing over from how it died', !dirty.length, list(dirty));
 }

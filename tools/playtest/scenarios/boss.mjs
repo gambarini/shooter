@@ -512,10 +512,10 @@ export default async function boss(ctx) {
       await ctx.waitFor(`(window.__probe.enemies.find(e => e.type === 'boss') || {}).staggerT <= 0`,
                         { timeout: 20_000, poll: 50, label: `the wave-${n} stagger to end` });
       clips += await ctx.eval(`const p = window.__probe;
-        p.fn.damageEnemy(p.enemies.find(e => e.type === 'boss'), 1e9); return p.live.dying.length;`);
+        p.fn.damageEnemy(p.enemies.find(e => e.type === 'boss'), 1e9); return p.live.dying.filter(v => v.type === 'boss' || v.type === 'artillery').length;`);
       if (n === 5) await ctx.waitFor('window.__probe.live.dying.length === 0', { timeout: 10_000, poll: 50, label: 'the death clip to end' });
     }
-    const r = await ctx.eval(`const p = window.__probe, dying = p.live.dying.length;
+    const r = await ctx.eval(`const p = window.__probe, dying = p.live.dying.filter(v => v.type === 'boss' || v.type === 'artillery').length;   // grunts leave corpses too (item 107)
       p.fn.startGame(); const snap = (() => {${SNAPSHOT}})(); return { dying, snap };`);
     return { clips, dying: r.dying, snap: r.snap };
   };

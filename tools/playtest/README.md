@@ -44,7 +44,7 @@ Before believing any FPS number:
 | idle-DOM snapshot | CSS-only leaks like item 56's damage flash |
 | console / exceptions / failed requests | anything the page logged, including CSP violations |
 | frame times under shotgun spam | jank, stalls, and FPS/draw-call regression vs a local baseline |
-| **hostile restarts** | a restart, death or pause taken mid-explosion, mid-boss-intro, mid-upgrade-screen, mid-reload, mid-dash, mid-mutator or inside the boss-kill slow-mo — plus a monkey pass of random input |
+| **hostile restarts** | a restart, death or pause taken mid-explosion, inside a grunt's death clip, mid-boss-intro, mid-upgrade-screen, mid-reload, mid-dash, mid-mutator or inside the boss-kill slow-mo — plus a monkey pass of random input |
 | **medal award / persistence** | a medal that re-toasts, does not persist, or a recap grid that mislabels earned vs unearned |
 | **alternating boss waves** | wave 10's ARTILLERY telegraphing, escalating, spawning its own amber minis and taking its live barrage with it when it dies — wave 5's melee fight still being the melee fight — and either boss naming itself in the recap with the name its title card drew |
 | **the arena layout is a pure function of the wave** | a `Math.random()` in the layout — which no screenshot can see, and which would break `--seed`, the `ab` baseline and item 43's seeded daily — plus a rotation that hands a plain wave the boss floor, or drifts off the cover budget, anywhere in its 25-wave period, plus a `SYM` that has stopped re-orienting anything. That last one is measured two ways, because a height profile confounds it either way and no single pair escapes both. Within the rotation, across waves that share an archetype AND a height profile (item 96): consecutive waves differ in profile whatever SYM does, so the consecutive pair this used to compare reported a moved floor on a build where SYM was eight identities. Across the 25-wave wrap, where no wave shares wave 1's profile, by comparing FOOTPRINTS with the height dropped (item 97) — `prof` alone writes the height, so what is left is the field SYM writes. Both go red on a build with SYM replaced by eight identities; before item 97 the wrap check stayed green |
@@ -53,7 +53,7 @@ Before believing any FPS number:
 | **card reachability at 1280x700, 844x390 and 1280x950** | a CTA — or the death card's first-timer NAME row — that grew below the fold of its own scroll box, or under the sticky footer; items 47/56/57 all hit this and none of them could fail a run on it |
 | **sticky footer paint, in both states** | a footer band that lets the content behind it stay legible while the card scrolls — or that paints at all on a window where nothing overflows (item 67's property) |
 | **two runs through both bosses** (item 104) | a boss model, its light or its death clip surviving a restart taken while the clip plays |
-| **every enemy model follows its state** (items 103, 104) | a telegraph drawn with the wrong clip, and a pooled model that hands the next spawn the white fuse, the dive rotation or the open shield its last wearer died with |
+| **every enemy model follows its state** (items 103, 104, 107) | a telegraph drawn with the wrong clip, a kill that skips its death clip or never gives the slot back, and a pooled model that hands the next spawn the white fuse, the dive rotation or the open shield its last wearer died with |
 | **fresh-page precondition, per scenario** | a scenario that starts from the last one's leftovers instead of its own setup (item 73) |
 | **visual A/B vs a git ref** (opt-in) | a "purely cosmetic" refactor that moved the frame — a MAD score per camera pose against an older build, with the worst tile named — including an enemy lineup (item 101) holding every type, both bosses, the elites and minis in their telegraph states |
 
@@ -154,7 +154,8 @@ cannot be compared across builds at all: three.js draws UUIDs from the seeded `M
 so one more object per enemy is a different game under the same `--seed` (item 105).
 `mixed` stages 26 grunts by kind and count and freezes the sim. `update(dt = 0)` still runs
 in full, so the frame costs what a real one does, but nothing moves, dies or spawns during
-the sample. Serve the old build, pass it with `--url`, and alternate the two.
+the sample. Serve the old build, pass it with `--url`, and alternate the two. It then kills the
+whole crowd on one frame and checks the corpses (item 107) draw no more than it did alive.
 
 ## Running scenarios side by side (item 103)
 

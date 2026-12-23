@@ -105,6 +105,23 @@ const MOMENTS = [
     },
   },
   {
+    name: 'inside a grunt death clip',
+    what: 'a corpse is still holding its pooled model (item 107)',
+    cond: `window.__probe.live.dying.some(v => v.type !== 'boss' && v.type !== 'artillery')`,
+    // The clip is half a second, and the restart is a round trip after the death. Stop the
+    // clock between the two, so the restart is inside the clip every time and not usually.
+    freeze: true,
+    async reach(ctx) {
+      await ctx.eval(`window.__probe.turbo = ${ctx.cfg.turbo}; return true;`);
+      await ctx.waitFor('window.__probe.live.enemies.length > 0',
+                        { label: 'an enemy to kill', timeout: 60_000, poll: 100 });
+      await ctx.eval(`const p = window.__probe; p.turbo = 1;
+        p.state.toSpawn = 1; p.state.spawnTimer = 1e9;   // the wave must not clear on this kill
+        p.enemies.slice().forEach(e => p.fn.damageEnemy(e, 1e9, null, false, null, 0, 'HARNESS'));
+        return true;`);
+    },
+  },
+  {
     name: 'during the boss intro card',
     what: 'bossIntroT > 0 — the card is up and the camera is mid-FOV-punch',
     cond: 'window.__probe.bossIntroT > 0',
@@ -179,15 +196,16 @@ const MOMENTS = [
 // Die and restart in ONE turn each, with the hostile condition read immediately before the
 // call that matters. `damagePlayer` runs `gameOver()` synchronously, so "did dying here
 // work" is answered without a round trip that the moment could expire across.
-const DIE = cond => `const p = window.__probe;
+const DIE = (cond, freeze) => `const p = window.__probe;
   const hostile = !!(${cond});
+  ${freeze ? 'p.fixedDt = 0;' : ''}
   p.player.invuln = 0; p.fn.damagePlayer(1e9, null, 'THE HARNESS');
   return { hostile, running: p.state.running, choosing: p.state.choosing,
            over: !document.getElementById('overCard').classList.contains('hidden') };`;
 
 const RESTART = (cond, btn) => `
   const hostile = !!(${cond});
-  document.getElementById('${btn}').click();
+  document.getElementById('${btn}').click(); window.__probe.fixedDt = null;
   return { hostile, snap: (() => { ${SNAPSHOT} })() };`;
 
 export default async function chaos(ctx) {
@@ -242,7 +260,7 @@ export default async function chaos(ctx) {
               `paused=${resumed.paused} running=${resumed.running} card=${resumed.card}`);
 
     // --- verb 2: DIE, here, now -----------------------------------------
-    const died = await ctx.eval(DIE(m.cond));
+    const died = await ctx.eval(DIE(m.cond, m.freeze));
     ctx.check(`${m.name}: dying here reaches the death card`,
               died.running === false && died.over && died.choosing === false,
               `running=${died.running} overCard=${died.over} choosing=${died.choosing}`);
@@ -253,6 +271,9 @@ export default async function chaos(ctx) {
     ctx.check(`${m.name}: the restart after it leaks no state`, diffs.length === 0,
               diffs.length ? `${diffs.length} field(s) differ`
                            : `still hostile at the restart: ${r.hostile}`);
+    // Absolute, not a diff: the restart before this one may have leaked the same count.
+    if (m.freeze) ctx.check(`${m.name}: the restart landed inside it and cleared every corpse`,
+                            died.hostile && r.hostile && r.snap.live.dying === 0, `${r.snap.live.dying} left`);
     for (const d of diffs.slice(0, 10)) ctx.log(`${d.key}: before=${JSON.stringify(d.first)}  after=${JSON.stringify(d.second)}`);
     violations.push(...conservationViolations(prev, r.snap));
     beforeLast = prev;

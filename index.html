@@ -2410,9 +2410,9 @@ const enemyCore = (r, color, seg = 8) => new THREE.Mesh(new THREE.SphereGeometry
 //   • The hitbox is not the art: `hit` and `crit` are invisible proxies on the primitive's
 //     own geometry and core radius, so new art can never move a gameplay number.
 //   • Pooled per type: one clone per slot, its AnimationMixer and every clipAction built
-//     with it, a kill hands the slot back, and the pool survives restarts (like the
-//     particle pool). update(dt) never clones, builds an action or allocates — it sets
-//     weights and times.
+//     with it. The slot goes back when the death clip ends, and the pool survives restarts
+//     (like the particle pool). update(dt) never clones, builds an action or allocates — it
+//     sets weights and times.
 //   • Clips are SCRUBBED, never free-played: each state passes its own clock, so a clip
 //     cannot drift from the gameplay it shows, and a paused game holds the pose.
 //   • Clips own every part's transform; code owns only the root's transform and the
@@ -2453,6 +2453,7 @@ const BOSS_RECOIL_T = 0.35;  // the melee boss snapping shut after a volley (loo
 const VOLLEY_T = 0.35;       // the artillery's volley tell, and its crit window: the sight's volume swells with it
 const BOSS_STAGGER_T = 1.0;  // the phase-2 freeze
 const BOSS_KILL_T = 0.9;     // real seconds: the boss-kill slow-mo, and the death clip played across it
+const GRUNT_DEATH_T = 0.5;   // game seconds: everyone else's death clip (item 107)
 const PLATE_HUE = 0xffb347, PLATE_EI = 0.35;   // the bulwark plate's amber, and its resting glow as a model
 class GltfVisual extends EnemyVisual {
   constructor(type, src) {
@@ -2475,7 +2476,7 @@ class GltfVisual extends EnemyVisual {
             restY: look.restY, bobAmp: look.bobAmp, spins: false, states: look.states });
     this.crit.position.set(0, look.critY || 0, look.critZ || 0);
     this.type = type; this.coreHue = look.core; this.coreRest = 0;
-    this.deathT = look.deathT || 0; this.dieT = 0;
+    this.deathT = look.deathT; this.dieT = 0; this.dieScale = 1;
     // A boss casts a shadow and carries the one light the budget grants it. The light is
     // code's, one per slot: anything in the file was stripped on load.
     if (look.shadow) model.traverse(o => { if (o.isMesh && o.material === slots.hull) o.castShadow = true; });
@@ -2523,11 +2524,11 @@ class GltfVisual extends EnemyVisual {
     this.plateGlow.color.setHex(PLATE_HUE);
     if (k < 0) this.plateGlow.color.multiplyScalar(0.12); else this.plateGlow.color.lerp(WHITE, Math.min(1, k));
   }
-  // Killed: a look with a `deathT` stays where it fell and plays `death` across it, in the
+  // Killed: it stays where it fell and plays `death` across its `deathT`, in the
   // `dying` list and out of `enemies`, so it has no hitbox, no AI and no contact damage.
+  // `dieScale` is the size it died at: a grunt may be mid-hit-flash or swollen by its fuse.
   die() {
-    if (!this.deathT) { this.dispose(); return; }
-    this.dieT = this.deathT; this.root.scale.setScalar(this.base);
+    this.dieT = this.deathT; this.dieScale = this.root.scale.x; this.root.scale.setScalar(this.base);
     this.setState('death', 0);
     dying.push(this);
   }
@@ -2538,13 +2539,16 @@ class GltfVisual extends EnemyVisual {
     visPool[this.type].push(this);
   }
 }
-// Item 104 — looks playing their death clip. Real seconds, driven from animate() beside the
-// slow-mo they are timed to; a pause holds them, and resetGame hands every slot back.
+// Looks playing their death clip (items 104, 107). A boss runs on real seconds, like the
+// slow-mo it is timed to; a grunt on game seconds, so it slows with its own gibs under a NOVA.
+// Driven from animate(), not update(dt): the kill that clears a wave opens the upgrade cards
+// on the same frame, and a corpse frozen there would stand behind them looking alive. A pause
+// holds them, and resetGame hands every slot back.
 const dying = [];
-function updateDying(raw) {
+function updateDying(raw, game) {
   for (let i = dying.length - 1; i >= 0; i--) {
     const v = dying[i];
-    v.dieT -= raw;
+    v.dieT -= MODEL_LOOK[v.type].realDeath ? raw : game;
     if (v.dieT > 0) v.setState('death', 1 - v.dieT / v.deathT);
     else { dying.splice(i, 1); v.dispose(); }
   }
@@ -2555,9 +2559,25 @@ function updateDying(raw) {
 // seconds; `attack` the 0..1 progress through the contact cooldown, or a shooter's recoil.
 const faceAndMove = (v, yaw, clock) => { v.root.rotation.y = yaw; v.play('move', clock); };
 const bite = (v, p) => v.scrub('attack', p);
-const MELEE_MODEL_STATES = { move: faceAndMove, attack: bite };
+// Item 107 — every grunt's death: a white pop that is dark within a few frames, so a corpse
+// never reads as a target, while the clip pulls the parts apart. Most clips end with the hull
+// still full size, so the root shrinks to nothing under them and the slot leaves unseen.
+const fallApart = (v, p) => {
+  const k = 1 - p, dim = k * k, pop = dim * dim * dim * dim;
+  v.body.material.emissive.setHex(v.hue);   // a lit fuse had whitened it
+  v.body.material.emissiveIntensity = 0.04 + (HIT_EI - 0.04) * pop;
+  v.core.material.color.setHex(v.coreRest).lerp(WHITE, pop).multiplyScalar(dim);
+  v.glow.color.setHex(v.hue).lerp(WHITE, pop).multiplyScalar(dim);
+  if (v.plate) {   // it hides the hull from the front, so it pops too
+    v.plate.emissiveIntensity = PLATE_EI * dim + HIT_EI * pop;
+    v.plateGlow.color.setHex(PLATE_HUE).lerp(WHITE, pop).multiplyScalar(dim);
+  }
+  v.root.scale.setScalar(v.dieScale * (1 - p * p * p));
+  v.scrub('death', p);
+};
+const MELEE_MODEL_STATES = { move: faceAndMove, attack: bite, death: fallApart };
 const SHOOTER_MODEL_STATES = {
-  move: faceAndMove, attack: bite,
+  move: faceAndMove, attack: bite, death: fallApart,
   // The opening eye is the tell, so it burns to white and the hull only warms: at the
   // primitive's full ramp the hull blooms over the eye and a charge looks like a hit flash.
   charge: (v, c) => {
@@ -2568,7 +2588,7 @@ const SHOOTER_MODEL_STATES = {
   },
 };
 const EXPLODER_MODEL_STATES = {
-  move: faceAndMove,
+  move: faceAndMove, death: fallApart,
   fuse: (v, fuse, t) => {
     EXPLODER_STATES.fuse(v, fuse, t);   // the same strobe, ramp and swell
     v.glow.color.copy(v.core.material.color);
@@ -2581,6 +2601,7 @@ const WASP_MODEL_STATES = {
   orbit: (v, a, clock) => { v.root.rotation.set(Math.PI, a - Math.PI / 2, 0); v.play('move', clock); },
   telegraph: (v, left, t) => { WASP_STATES.telegraph(v, left, t); v.scrub('windup', 1 - left / WASP_TELEGRAPH_T); },
   dive: (v, dir) => { WASP_STATES.dive(v, dir); v.scrub('attack', 1); },
+  death: fallApart,
 };
 const BULWARK_MODEL_STATES = {
   walk: (v, _, clock) => { v.plateLit(0); v.play('move', clock); },
@@ -2592,6 +2613,7 @@ const BULWARK_MODEL_STATES = {
   charge: (v, p) => { v.plateLit(0); v.scrub('attack', p); },
   stagger: (v, p) => { v.plateLit(-1); v.scrub('stagger', p); },
   block: (v, k) => v.plateLit(k),
+  death: fallApart,
 };
 // Both bosses. `idle` runs whenever nothing else does and puts the colours back, so each
 // later state in the same frame only says what it changes. The tell is the pose plus the
@@ -2625,20 +2647,21 @@ const BOSS_MODEL_STATES = {
 };
 // What each type's model is hung on: `hit` / `crit` / `critZ` are the primitive's volumes,
 // `core` a fixed core colour (else it takes the tint), `prewarm` the slots built at load —
-// about the most of that type a late wave puts on screen; past it the pool just grows.
+// about the most of that type a late wave puts on screen, plus the corpses still holding a
+// slot (item 107); past it the pool just grows. `deathT` is the length of the death clip.
 const MODEL_LOOK = {
-  chaser:    { hull: 0x1a0a16, hit: chaserGeo, states: MELEE_MODEL_STATES, prewarm: 32 },     // a wave-14 SWARM
-  shooter:   { hull: 0x1a0a16, hit: shooterGeo, states: SHOOTER_MODEL_STATES, prewarm: 24 },  // BULLET HELL
-  exploder:  { hull: 0x1a0a16, hit: exploderGeo, states: EXPLODER_MODEL_STATES, prewarm: 10 },
-  wasp:      { hull: 0x1a0a16, hit: waspGeo, states: WASP_MODEL_STATES, prewarm: 8 },
-  bulwark:   { hull: 0x14090a, hit: bulwarkGeo, critZ: -0.5, restY: 1.4, bobAmp: 0.08, states: BULWARK_MODEL_STATES, prewarm: 6 },
-  splitter:  { hull: 0x07140f, core: 0x8aff3a, hit: splitterGeo, restY: 1.9, states: MELEE_MODEL_STATES, prewarm: 8 },
-  mini:      { hull: 0x07140f, core: 0x8aff3a, hit: miniGeo, crit: MINI_CRIT_GEO, restY: 1.0, states: MELEE_MODEL_STATES, prewarm: 12 },
-  siegeMini: { hull: 0x1a0d00, core: 0xffe23a, hit: siegeMiniGeo, crit: MINI_CRIT_GEO, restY: 1.0, states: MELEE_MODEL_STATES, prewarm: 9 },
+  chaser:    { hull: 0x1a0a16, hit: chaserGeo, states: MELEE_MODEL_STATES, prewarm: 36, deathT: GRUNT_DEATH_T },     // a wave-14 SWARM
+  shooter:   { hull: 0x1a0a16, hit: shooterGeo, states: SHOOTER_MODEL_STATES, prewarm: 28, deathT: GRUNT_DEATH_T },  // BULLET HELL
+  exploder:  { hull: 0x1a0a16, hit: exploderGeo, states: EXPLODER_MODEL_STATES, prewarm: 12, deathT: GRUNT_DEATH_T },
+  wasp:      { hull: 0x1a0a16, hit: waspGeo, states: WASP_MODEL_STATES, prewarm: 10, deathT: GRUNT_DEATH_T },
+  bulwark:   { hull: 0x14090a, hit: bulwarkGeo, critZ: -0.5, restY: 1.4, bobAmp: 0.08, states: BULWARK_MODEL_STATES, prewarm: 7, deathT: GRUNT_DEATH_T },
+  splitter:  { hull: 0x07140f, core: 0x8aff3a, hit: splitterGeo, restY: 1.9, states: MELEE_MODEL_STATES, prewarm: 10, deathT: GRUNT_DEATH_T },
+  mini:      { hull: 0x07140f, core: 0x8aff3a, hit: miniGeo, crit: MINI_CRIT_GEO, restY: 1.0, states: MELEE_MODEL_STATES, prewarm: 16, deathT: GRUNT_DEATH_T },
+  siegeMini: { hull: 0x1a0d00, core: 0xffe23a, hit: siegeMiniGeo, crit: MINI_CRIT_GEO, restY: 1.0, states: MELEE_MODEL_STATES, prewarm: 12, deathT: GRUNT_DEATH_T },
   // Item 104 — one slot each: a boss is alone, and a second one alive just grows the pool.
-  boss:      { hull: 0x2a0018, core: 0xffe23a, hit: bossGeo, crit: BOSS_CRIT_GEO, restY: 3.2, states: BOSS_MODEL_STATES, prewarm: 1,
+  boss:      { realDeath: true, hull: 0x2a0018, core: 0xffe23a, hit: bossGeo, crit: BOSS_CRIT_GEO, restY: 3.2, states: BOSS_MODEL_STATES, prewarm: 1,
                shadow: true, light: 0xff2e88, deathT: BOSS_KILL_T },
-  artillery: { hull: 0x2a1400, core: 0xffe23a, hit: artilleryGeo, crit: ARTILLERY_CRIT_GEO, critY: 1.5, restY: 2.4, states: BOSS_MODEL_STATES, prewarm: 1,
+  artillery: { realDeath: true, hull: 0x2a1400, core: 0xffe23a, hit: artilleryGeo, crit: ARTILLERY_CRIT_GEO, critY: 1.5, restY: 2.4, states: BOSS_MODEL_STATES, prewarm: 1,
                shadow: true, light: 0xff8c14, deathT: BOSS_KILL_T },
 };
 // A type's pooled model, or null when its load fell back and the factory builds primitives.
@@ -4110,7 +4133,7 @@ function update(dt) {
         const pos = e.mesh.position.clone();
         burst(pos, 0x8aff3a, 30, 22, 0.28); sfx.explode();
         state.shake = Math.min(0.6, state.shake + 0.35);
-        disposeEnemy(e); enemies.splice(ei, 1);
+        e.vis.die(); enemies.splice(ei, 1);
         const pd = player.pos.distanceTo(pos);
         if (pd < 6) damagePlayer(30 * (1 - pd / 6), pos, (e.elite ? 'ELITE ' : '') + 'EXPLODER');
         for (const other of [...enemies]) {
@@ -4663,7 +4686,7 @@ function animate() {
   const raw = probe.fixedDt === null ? real : probe.fixedDt;
   let dt = raw;
   if (state.slowmo > 0) { state.slowmo -= raw; dt = raw * 0.3; }   // boss-kill slow-mo
-  if (dying.length && !state.paused) updateDying(raw);             // item 104: the boss death clip
+  if (dying.length && !state.paused) updateDying(raw, dt * probe.turbo);   // the death clips (items 104, 107)
   const slow = state.slowmo > 0;                                   // speed-line overlay (item 27)
   if (slow !== slowmoOn) { slowmoOn = slow; document.body.classList.toggle('slowmo', slow); }
   // Boss intro FOV punch (item 49) — quick push-in, slow settle. Lives here, not in
@@ -5081,7 +5104,7 @@ document.getElementById('resumeBtn').addEventListener('click', resumeGame);
 
 function resetGame() {
   enemies.forEach(disposeEnemy); enemies.length = 0;
-  dying.forEach(v => v.dispose()); dying.length = 0;   // item 104: a restart inside a boss's death clip
+  dying.forEach(v => v.dispose()); dying.length = 0;   // items 104, 107: a restart inside a death clip
   particles.forEach(p => { scene.remove(p.mesh); p.mesh.visible = false; particlePool.push(p.mesh); }); particles.length = 0;
   tracers.forEach(tr => { scene.remove(tr.mesh); tr.mesh.visible = false; tracerPool.push(tr.mesh); }); tracers.length = 0;
   dmgNumbers.forEach(n => { scene.remove(n.sprite); n.sprite.visible = false; dmgNumberPool.push(n.sprite); }); dmgNumbers.length = 0;

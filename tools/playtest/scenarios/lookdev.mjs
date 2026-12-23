@@ -32,6 +32,9 @@ const SHOTS = [
   ['splitter', 'far', '', 14], ['splitter', 'move', 'e.bob = 0.01;'], ['splitter', 'open', 'e.bob = 1.8;'], ['splitter', 'attack', bite],
   ['mini', 'far', '', 14], ['mini', 'move', ''], ['mini', 'attack', bite],
   ['siegeMini', 'far', '', 14], ['siegeMini', 'move', ''], ['siegeMini', 'attack', bite],
+  // Item 107: every grunt's death clip, at the pop, the break-up and the shrink.
+  ...['chaser', 'shooter', 'exploder', 'wasp', 'bulwark', 'splitter', 'mini', 'siegeMini'].flatMap(k => [0.08, 0.35, 0.65].map(p =>
+    [k, `death-${p * 100}`, `${k === 'wasp' ? 'y = 3.4; ' : ''}e.vis.setState('death', ${p});`, 6, 0, true])),
   ...['boss', 'artillery'].flatMap(k => [
     [k, 'far', '', 30], [k, 'idle', '', 14], [k, 'intro', 'e.introT = 0.24;', 14],
     [k, 'windup-half', 'e.fireCD = 0.25;', 14], [k, 'windup-full', 'e.fireCD = 0.01;', 14],
@@ -62,7 +65,7 @@ export default async function lookdev(ctx) {
       S.clear(); S.hideFx();
       Object.assign(e, { fuse: -1, fireCD: 5, damageTimer: 0, _cool: undefined, _shot: undefined, _plateFlash: 0, bob: 0.9, staggerT: 0, volleyT: 0, introT: 0,
                          waspState: 'orbit', waspT: 5, bwState: 'walk', bwT: 5, shieldUp: e.type === 'bulwark' });
-      if (e.type === 'boss') e.vis.reuse(e.color, 1);
+      e.vis.reuse(e.color, e.vis.base);   // a death shot leaves its look on the slot
       let y = 1.7;
       S.put(e, ${AT[0]}, ${AT[1]}, ${yaw});
       p.player.pos.x = ${AT[0]}; p.player.pos.z = ${AT[1]} + ${dist}; p.player.vel.set(0, 0, 0); p.state.shake = 0;

@@ -33,9 +33,9 @@ export const STAGE = wave => `return (async () => { const p = window.__probe;
   // toward the artillery's mini cap and silently skip a later siege deployment.
   const only = brood => { for (const e of brood.slice(1)) p.fn.damageEnemy(e, 1e9, null, false, null, 0, 'HARNESS'); hold(); return park(brood[0]); };
   // Frozen time never expires an effect, so the kills staging makes (a mini comes out of a
-  // dead splitter) would stay in every later frame, drawn and priced.
-  const hideFx = () => { for (const k of ['particles', 'gibs', 'dmgNumbers', 'shockRings', 'flashes', 'tracers', 'trailSegs', 'pickups'])
-    for (const f of p.live[k] || []) { const o = f.mesh || f.sprite || f.group || f; if (o.isObject3D) o.visible = false; } };
+  // dead splitter) would stay in every later frame, drawn and priced. So would the corpses.
+  const hideFx = () => { for (const k of ['particles', 'gibs', 'dmgNumbers', 'shockRings', 'flashes', 'tracers', 'trailSegs', 'pickups', 'dying'])
+    for (const f of p.live[k] || []) { const o = f.mesh || f.sprite || f.group || f.root || f; if (o.isObject3D) o.visible = false; } };
   const S = window.__stage = {
     hideFx,
     frames, hold,
