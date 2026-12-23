@@ -1989,19 +1989,49 @@ function spawnTracer(from, to, color = 0x9ff6ff) {
   mesh.material.color.setHex(color); mesh.material.opacity = 0.9; mesh.visible = true;
   scene.add(mesh); tracers.push({ mesh, life: 0.06 });
 }
-// Particles — pooled cubes sharing one geometry; only the material colour varies per burst.
+// Particles — pooled records drawn as ONE instanced mesh (item 111). They were a mesh each,
+// and a kill throws 26 of them: a NOVA into a crowd put 1150 draw calls on the frame and
+// stalled it, while every other death effect together costs a tenth of that. Slot i of the
+// mesh is particles[i], rewritten every step by drawParticles().
+// Past PARTICLE_MAX a burst is cut short; that is about twice the biggest crowd's worth.
+const PARTICLE_MAX = 2048;
 const particles = [], particlePool = [];
 const PARTICLE_GEO = new THREE.BoxGeometry(1, 1, 1);
+const particleMesh = new THREE.InstancedMesh(PARTICLE_GEO, new THREE.MeshBasicMaterial(), PARTICLE_MAX);
+particleMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(PARTICLE_MAX * 3), 3);
+particleMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); particleMesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+// Never hidden, only emptied: at count 0 it draws nothing, but its shader is compiled at boot
+// and not on the first kill.
+particleMesh.count = 0; particleMesh.frustumCulled = false;
+scene.add(particleMesh);
+const _ptCol = new THREE.Color(), _ptEuler = new THREE.Euler(), _ptQuat = new THREE.Quaternion(),
+      _ptPos = new THREE.Vector3(), _ptScale = new THREE.Vector3(), _ptMat = new THREE.Matrix4();
 function burst(pos, color, count = 18, speed = 16, size = 0.22) {
+  _ptCol.setHex(color);
+  count = Math.min(count, PARTICLE_MAX - particles.length);
   for (let i = 0; i < count; i++) {
-    let m = particlePool.pop();
-    if (!m) { m = new THREE.Mesh(PARTICLE_GEO, new THREE.MeshBasicMaterial()); m.frustumCulled = false; }
-    m.material.color.setHex(color); m.position.copy(pos); m.visible = true;
+    const p = particlePool.pop() || { x: 0, y: 0, z: 0, rx: 0, ry: 0, vx: 0, vy: 0, vz: 0, r: 0, g: 0, b: 0, life: 0, size: 0 };
     const dx = Math.random() * 2 - 1, dy = Math.random() * 2 - 1, dz = Math.random() * 2 - 1;
     const inv = (speed * (0.4 + Math.random() * 0.6)) / (Math.hypot(dx, dy, dz) || 1);
-    scene.add(m);
-    particles.push({ mesh: m, vx: dx * inv, vy: dy * inv, vz: dz * inv, life: 0.6 + Math.random() * 0.4, size });
+    p.x = pos.x; p.y = pos.y; p.z = pos.z; p.vx = dx * inv; p.vy = dy * inv; p.vz = dz * inv;
+    p.r = _ptCol.r; p.g = _ptCol.g; p.b = _ptCol.b;
+    p.life = 0.6 + Math.random() * 0.4; p.size = size;
+    particles.push(p);
   }
+}
+function drawParticles() {
+  const n = particles.length, m = particleMesh.instanceMatrix, c = particleMesh.instanceColor;
+  particleMesh.count = n;
+  if (!n) return;
+  for (let i = 0; i < n; i++) {
+    const p = particles[i];
+    _ptMat.compose(_ptPos.set(p.x, p.y, p.z), _ptQuat.setFromEuler(_ptEuler.set(p.rx, p.ry, 0)),
+                   _ptScale.setScalar(p.size * Math.max(0.01, p.life)));
+    _ptMat.toArray(m.array, i * 16);
+    c.array[i * 3] = p.r; c.array[i * 3 + 1] = p.g; c.array[i * 3 + 2] = p.b;
+  }
+  m.clearUpdateRanges(); m.addUpdateRange(0, n * 16); m.needsUpdate = true;
+  c.clearUpdateRanges(); c.addUpdateRange(0, n * 3); c.needsUpdate = true;
 }
 // Damage numbers — pooled Sprites, each owning a small canvas redrawn on acquire.
 const dmgNumbers = [], dmgNumberPool = [];
@@ -4434,11 +4464,11 @@ function update(dt) {
   }
   for (let i = particles.length - 1; i >= 0; i--) {
     const p = particles[i]; p.life -= dt; p.vy -= 30 * dt;
-    p.mesh.position.x += p.vx * dt; p.mesh.position.y += p.vy * dt; p.mesh.position.z += p.vz * dt;
-    p.mesh.rotation.x += dt * 8; p.mesh.rotation.y += dt * 6;
-    p.mesh.scale.setScalar(p.size * Math.max(0.01, p.life));
-    if (p.life <= 0) { scene.remove(p.mesh); p.mesh.visible = false; particlePool.push(p.mesh); particles.splice(i, 1); }
+    p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+    p.rx += dt * 8; p.ry += dt * 6;
+    if (p.life <= 0) { particlePool.push(p); particles[i] = particles[particles.length - 1]; particles.pop(); }
   }
+  drawParticles();
   for (let i = dmgNumbers.length - 1; i >= 0; i--) {
     const n = dmgNumbers[i]; n.life -= dt;
     n.sprite.position.y += 2.5 * dt;
@@ -5115,7 +5145,7 @@ document.getElementById('resumeBtn').addEventListener('click', resumeGame);
 function resetGame() {
   enemies.forEach(disposeEnemy); enemies.length = 0;
   dying.forEach(v => v.dispose()); dying.length = 0;   // items 104, 107: a restart inside a death clip
-  particles.forEach(p => { scene.remove(p.mesh); p.mesh.visible = false; particlePool.push(p.mesh); }); particles.length = 0;
+  particles.forEach(p => particlePool.push(p)); particles.length = 0; drawParticles();
   tracers.forEach(tr => { scene.remove(tr.mesh); tr.mesh.visible = false; tracerPool.push(tr.mesh); }); tracers.length = 0;
   dmgNumbers.forEach(n => { scene.remove(n.sprite); n.sprite.visible = false; dmgNumberPool.push(n.sprite); }); dmgNumbers.length = 0;
   shockRings.forEach(freeShockRing); shockRings.length = 0;

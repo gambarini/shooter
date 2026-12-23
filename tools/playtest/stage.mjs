@@ -35,7 +35,8 @@ export const STAGE = wave => `return (async () => { const p = window.__probe;
   // Frozen time never expires an effect, so the kills staging makes (a mini comes out of a
   // dead splitter) would stay in every later frame, drawn and priced. So would the corpses.
   const hideFx = () => { for (const k of ['particles', 'gibs', 'dmgNumbers', 'shockRings', 'flashes', 'tracers', 'trailSegs', 'pickups', 'dying'])
-    for (const f of p.live[k] || []) { const o = f.mesh || f.sprite || f.group || f.root || f; if (o.isObject3D) o.visible = false; } };
+    for (const f of p.live[k] || []) { const o = f.mesh || f.sprite || f.group || f.root || f; if (o.isObject3D) o.visible = false;
+      else f.life = 0; } };   // a particle is a record, not a mesh: the next frame retires it
   const S = window.__stage = {
     hideFx,
     frames, hold,

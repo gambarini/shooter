@@ -18,6 +18,22 @@ const CASES = [['last, with no splitter,', 'list.push(x);', ['chaser', 'shooter'
 
 export default async function blast(ctx) {
   await ctx.eval(STAGE(14), { awaitPromise: true });
+
+  // Item 111: the sparks of a mass kill. A mesh each, they were 1150 draw calls and a stalled
+  // frame. Count the frame with them and without them, everything else held still.
+  const sparks = await ctx.eval(`return (async () => { const p = window.__probe, S = window.__stage, info = p.renderer.info;
+    const calls = async () => { info.autoReset = false; await S.frames(2); info.reset(); await S.frames(1); const n = info.render.calls; info.autoReset = true; return n; };
+    p.player.pos.x = 0; p.player.pos.z = 46; p.lookAt(0, 2, 20);
+    const crowd = []; for (let i = 0; i < 20; i++) crowd.push(await S.spawn('chaser'));
+    crowd.forEach((e, i) => S.put(e, (i % 5 - 2) * 3, 30 - Math.floor(i / 5) * 4));
+    for (const e of crowd) p.fn.damageEnemy(e, 1e9, null, false, null, 0, 'HARNESS');
+    S.hold();
+    const n = p.live.particles.length, lit = await calls();
+    for (const s of p.live.particles) s.life = 0;
+    return { n, cost: lit - await calls(), left: p.live.particles.length };
+  })();`, { awaitPromise: true });
+  ctx.check('blast: the sparks of a 20-enemy kill cost one draw call', sparks.n >= 500 && sparks.cost === 1 && sparks.left === 0,
+            `${sparks.n} sparks, ${sparks.cost} draw call(s)`);
   for (const [where, insert, crowd = CROWD] of CASES) {
     const r = await ctx.eval(`return (async () => { const p = window.__probe, S = window.__stage, errs = [];
       const onErr = e => errs.push(e.message);

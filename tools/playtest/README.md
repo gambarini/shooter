@@ -55,6 +55,7 @@ Before believing any FPS number:
 | **two runs through both bosses** (item 104) | a boss model, its light or its death clip surviving a restart taken while the clip plays |
 | **every enemy model follows its state** (items 103, 104, 107) | a telegraph drawn with the wrong clip, a kill that skips its death clip or never gives the slot back, and a pooled model that hands the next spawn the white fuse, the dive rotation or the open shield its last wearer died with |
 | **an exploder's blast, wherever it sits in the enemy list** (item 109) | a removal inside the enemy loop, which throws, or skips or double-steps an enemy for a frame |
+| **the sparks of a mass kill are one draw call** (item 111) | a per-particle mesh, which stalls the frame a NOVA lands |
 | **fresh-page precondition, per scenario** | a scenario that starts from the last one's leftovers instead of its own setup (item 73) |
 | **visual A/B vs a git ref** (opt-in) | a "purely cosmetic" refactor that moved the frame — a MAD score per camera pose against an older build, with the worst tile named — including an enemy lineup (item 101) holding every type, both bosses, the elites and minis in their telegraph states |
 
