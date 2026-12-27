@@ -25,6 +25,8 @@ const STATES = [
   ['splitter', 'pursuit', '', 'move'], ['splitter', 'contact', 'e._cool = p.state.time - 0.2;', 'attack'],
   ['mini', 'pursuit', '', 'move'], ['mini', 'contact', 'e._cool = p.state.time - 0.2;', 'attack'],
   ['siegeMini', 'pursuit', '', 'move'], ['siegeMini', 'contact', 'e._cool = p.state.time - 0.2;', 'attack'],
+  ['medic', 'alone', 'for (const o of p.enemies) if (o !== e) o.mesh.position.z = 69; e.mesh.position.z = 20;', 'move'],
+  ['medic', 'healing', `p.enemies.find(o => o !== e && o.type === 'chaser').mesh.position.copy(e.mesh.position); e.thinkT = 0;`, 'attack'],
   // The bosses last: each one spawned here re-enters a boss wave (item 104).
   ['boss', 'approach', '', 'idle'], ['boss', 'intro', 'e.introT = 0.25;', 'intro'], ['boss', 'windup', 'e.fireCD = 0.1;', 'windup'],
   ['boss', 'recoil', 'e._shot = p.state.time - 0.1;', 'attack'], ['boss', 'stagger', 'e.staggerT = 0.5; e.phase = 2; e.vis.tint(0xffffff);', 'stagger'],

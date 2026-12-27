@@ -3,7 +3,7 @@
 //
 //   node tools/playtest/run.mjs [options]        # or: make playtest
 //
-//   --scenario soak,perf   which scenarios to run, in order (default: soak,chaos,perf,boss,medals,arena,layout,models,blast,rail,evolve,daily)
+//   --scenario soak,perf   which scenarios to run, in order (default: soak,chaos,perf,boss,medals,arena,layout,models,blast,rail,evolve,daily,medic)
 //   --waves N              waves to clear in run 1 before dying (default 4)
 //   --perf-wave N          wave to reach before the FPS sample (default 6)
 //   --turbo N              sim sub-steps per frame while playing, 1..8 (default 6)
@@ -55,17 +55,18 @@ import blast from './scenarios/blast.mjs';
 import rail from './scenarios/rail.mjs';
 import evolve from './scenarios/evolve.mjs';
 import daily from './scenarios/daily.mjs';
+import medic from './scenarios/medic.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..', '..');
 const OUT = join(ROOT, '.playtest');
 // `ab` is deliberately absent from the DEFAULT list below, not from this map: its default
 // baseline is HEAD, so every legitimate visual item would turn the default run red.
-const SCENARIOS = { soak, chaos, perf, boss, medals, arena, layout, models, blast, rail, evolve, daily, ab, swarm, mixed, lookdev };
+const SCENARIOS = { soak, chaos, perf, boss, medals, arena, layout, models, blast, rail, evolve, daily, medic, ab, swarm, mixed, lookdev };
 
 // ---------------------------------------------------------------- args
 function parseArgs(argv) {
-  const cfg = { scenario: 'soak,chaos,perf,boss,medals,arena,layout,models,blast,rail,evolve,daily', waves: 4, perfWave: 6, turbo: 6, seed: 1,
+  const cfg = { scenario: 'soak,chaos,perf,boss,medals,arena,layout,models,blast,rail,evolve,daily,medic', waves: 4, perfWave: 6, turbo: 6, seed: 1,
                 url: null, headless: false, keepOpen: false, saveBaseline: false, savePoses: false,
                 keepProfile: false, pointLightCap: 8, baseline: 'HEAD', noSandbox: false, uncapped: false,
                 window: '1280,860', run: '' };
@@ -242,6 +243,7 @@ try {
     exploder: ['move', 'windup', 'death'], wasp: ['move', 'windup', 'attack', 'death'],
     bulwark: ['move', 'windup', 'attack', 'stagger', 'death'], splitter: ['move', 'attack', 'death'],
     mini: ['move', 'attack', 'death'], siegeMini: ['move', 'attack', 'death'],
+    medic: ['move', 'attack', 'death'],
     boss: ['idle', 'intro', 'windup', 'attack', 'stagger', 'death'],
     artillery: ['idle', 'intro', 'windup', 'attack', 'stagger', 'death'],
   };

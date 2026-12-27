@@ -10,7 +10,7 @@
 //
 // In the page it leaves `window.__stage`:
 //   await spawn(kind)      a plain enemy of that kind, parked out of sight. The kinds are
-//                          the six regular types plus `mini`, `siegeMini`, `boss` and `artillery`
+//                          the six regular types plus `medic`, `mini`, `siegeMini`, `boss` and `artillery`
 //   put(e, x, z, yaw)      bring it in; `clear()` parks everything again
 //   hideFx()               drop the effects staging left behind
 //   frames(n)              let n frozen frames pass
@@ -59,7 +59,9 @@ export const STAGE = wave => `return (async () => { const p = window.__probe;
         await frames(1);
         return park(e);
       }
-      script = [0.5, ...ROLLS[kind]];
+      script = [0.5, ...(ROLLS[kind] || [])];
+      // A medic is not rolled: it owns a place in the queue (item 44). At most two can be alive.
+      p.state.medicAt = kind === 'medic' ? [2] : [];
       p.state.toSpawn = 2; p.state.spawnTimer = 0;
       await frames(1);
       script = []; hold();
