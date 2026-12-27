@@ -63,7 +63,8 @@ const FINDINGS = {
 }
 
 // Standing lenses — the four failure modes this project actually ships.
-// Sourced from CLAUDE.md and the Notion HQ "Codebase conventions" + "Cross-cutting reminders".
+// Each also runs the checks carrying its tag in CLAUDE.md's "Recurring defects" list, which is
+// the only copy: a new class of defect is a line there, not an edit or an agent here.
 //
 // Deliberately NO `model` override anywhere in this file: every agent inherits the
 // session model. This workflow is the quality gate for a game with no tests, where
@@ -77,7 +78,8 @@ const LENSES = [
 adds must be cleared by resetGame (and disposed via the disposeEnemy pattern where relevant). Read resetGame in
 full and diff it against everything the change introduces. Then walk the second-run path explicitly: after a
 death and restart, what is still alive, still ticking, or still holding a stale value? This is the project's
-most common bug class — assume there IS one until you have checked every added identifier.`,
+most common bug class — assume there IS one until you have checked every added identifier.
+Then apply every check tagged [state-leak] under "Recurring defects" in CLAUDE.md, one by one.`,
   },
   {
     key: 'perf',
@@ -85,7 +87,8 @@ most common bug class — assume there IS one until you have checked every added
 may own a PointLight — per-entity lights once dropped wave 13+ to ~6 FPS, and bounded singletons (boss, nova) are
 the only sanctioned exception; (2) no per-frame allocation inside update(dt) — anything spawned per hit/kill/frame
 must use the particlePool / tracerPool pattern. Audit the diff for new lights, new geometry/material/Vector3
-construction on the hot path, and any loop that grows with enemy count.`,
+construction on the hot path, and any loop that grows with enemy count.
+Then apply every check tagged [perf] under "Recurring defects" in CLAUDE.md, one by one.`,
   },
   {
     key: 'input-parity',
@@ -101,7 +104,8 @@ change would need.`,
 file or new synthesis path; neon palette respected (cyan #00f0ff, hot pink #ff2e88, emissive glow); HUD text
 routed through the \`ui\` object and flashCombo/flashTip; new per-run modifiers added to baseMods(); nothing
 that would violate the CSP in _headers; and — if lib/ or functions/ were touched at all — that \`make test\`
-still passes (run it; it is the deploy gate). Also flag dead code, debug logging, and commented-out blocks.`,
+still passes (run it; it is the deploy gate). Also flag dead code, debug logging, and commented-out blocks.
+Then apply every check tagged [conventions] under "Recurring defects" in CLAUDE.md, one by one.`,
   },
 ]
 

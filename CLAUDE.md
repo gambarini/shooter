@@ -208,4 +208,27 @@ fan-outs. `.claude/skills/roadmap-item/SKILL.md` owns the modes and what each on
 - **New upgrades**: add to `UPGRADES` with a rarity, and verify they reset via `baseMods()`.
 - **New abilities/keys** need a touch-control counterpart (see the `#touch` block) or an
   explicit keyboard-only note in the Session Log.
+- **Recurring defects**: check a diff against each of these. Every one shipped, or nearly did.
+  The bold tag is the review lens that owns it. When a review turns up a new class, add it
+  here; nothing else keeps a copy.
+  - **[state-leak]** Is anything drawn from state rewritten only on an event? It goes stale
+    when the state changes without that event. Repaint it wherever the state changes.
+  - **[state-leak]** Does another feature already write this DOM slot (`#combo`,
+    `#pickuptip`, the toast)? Its next write wipes yours. Take a free slot or give it its own.
+  - **[state-leak]** Is a button's effect held (a charge, a beam)? It goes through
+    `releaseTrigger()`, or it survives a pause, a swap or a death.
+  - **[perf]** Is a decay a constant per frame (`x *= 0.86`)? It must be `Math.exp(-k * dt)`,
+    or it runs at the refresh rate.
+  - **[perf]** Does a full pool `return` without drawing? It must recycle its oldest entry.
+    The exception is sparks, which may be cut short.
+  - **[perf]** Can an effect's lifetime end before its motion does? Derive the lifetime from
+    the motion (`spawnGibs` solves the drop) instead of picking a constant.
+  - **[conventions]** Is a colour channel written as a literal in an update path (`setRGB(0, …)`)?
+    It drops that channel from every palette but the one it was written for.
+  - **[conventions]** Must two colours match exactly? `new THREE.Color(0xhex)` is converted to
+    linear and `setRGB(r, g, b)` is not, so the same colour written both ways differs.
+  - **[conventions]** Does a new mesh both fade and write depth? Give it a `renderOrder` above
+    the floor effects (scorch 2, shock ring 3, gibs 4), or it punches a hole in them.
+  - **[conventions]** Does code reachable from `animate()` read a module-level `const` declared
+    below the first `animate()` call? That throws at boot and shows the OFFLINE card.
 - Keep the neon aesthetic: cyan `#00f0ff`, hot pink `#ff2e88`, emissive glow everywhere.

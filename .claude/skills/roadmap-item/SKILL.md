@@ -111,9 +111,9 @@ Session Log.
 
 **Solo:** self-review the diff against the four standing failure modes, in this order — state
 leaks across a restart (read `resetGame` against every identifier you added), the point-light
-and per-frame-allocation budget, touch parity, then conventions and CSP. Then re-read each
-"Done when" bullet and name the line that enforces it. Note anything you could not settle
-statically; that list feeds step 5.
+and per-frame-allocation budget, touch parity, then conventions and CSP. Go down the
+"Recurring defects" list in `CLAUDE.md`. Then re-read each "Done when" bullet and name the
+line that enforces it. Note anything you could not settle statically; that list feeds step 5.
 
 **Fanout:** split the item's "Done when" sentence into separate criteria (≤ 4; the workflow
 logs any it had to drop) and run:
