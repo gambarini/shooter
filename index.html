@@ -30,6 +30,12 @@
     background: var(--hot); transform: translate(-50%,-50%); box-shadow: 0 0 8px var(--hot);
   }
 
+  /* Item 40 — RAILGUN charge, under the crosshair. Width is state.charge; full turns white. */
+  #chargebar { position:absolute; left:50%; top:calc(50% + 24px); width:54px; height:4px; margin-left:-27px;
+               border-radius:2px; background:rgba(176,107,255,.22); opacity:0; }
+  #chargebar i { display:block; height:100%; width:0; border-radius:2px; background:#b06bff; box-shadow:0 0 8px #b06bff; }
+  #chargebar.full i { background:#fff; box-shadow:0 0 12px #fff, 0 0 20px #b06bff; }
+
   .panel { position: absolute; text-shadow: 0 0 8px currentColor; font-weight: 700; letter-spacing: 1px; }
   #score { top: 22px; left: 28px; font-size: 14px; color: #9fe9ff; }
   #score b { font-size: 30px; color: #fff; display:block; margin-top:2px; }
@@ -62,6 +68,7 @@
   #weaponslots { display:flex; gap:6px; justify-content:flex-end; margin-top:6px; }
   .wslot { font-size:10px; letter-spacing:1px; color:#6f93a6; border:1px solid rgba(0,240,255,.2);
            padding:3px 7px; border-radius:6px; }
+  body:not(.has-rail) .rail-only { display:none; }   /* item 40: slot 4 exists once it is owned */
   .wslot.active { color:#05060c; background:var(--neon); border-color:var(--neon); box-shadow:0 0 12px var(--neon); font-weight:800;}
 
   #combo { position:absolute; top:50%; left:50%; transform:translate(-50%,-130px);
@@ -140,6 +147,8 @@
                    border:1px solid rgba(0,240,255,.35); color:#9fe9ff; background:rgba(0,18,30,.9); }
   #overUps .chip.rare { border-color:rgba(190,110,255,.5); color:#be6eff; text-shadow:0 0 6px rgba(190,110,255,.5); }
   #overUps .chip.epic { border-color:rgba(255,200,60,.55); color:#ffc83c; text-shadow:0 0 6px rgba(255,200,60,.5); }
+  #overUnlock { font-size:11px; letter-spacing:2px; color:#c79bff; text-shadow:0 0 10px #b06bff; margin:0 auto 14px; }
+  #overUnlock:empty { display:none; }
   /* Item 41 — death-recap medal grid. Earned reads as a lit neon stamp; unearned stays a
      dim outline and shows its hint instead, so the grid doubles as the "what's left" list. */
   #overMedals { display:grid; grid-template-columns:repeat(auto-fit,minmax(92px,1fr));
@@ -388,6 +397,8 @@
   #jumpBtn { bottom:230px; right:90px; width:70px; height:70px; font-size:13px; }
   #reloadBtn{ bottom:60px; right:185px; width:64px; height:64px; font-size:12px; }
   #swapBtn { bottom:160px; right:185px; width:64px; height:64px; font-size:11px; }
+  #railBtn { bottom:240px; right:185px; width:64px; height:64px; font-size:12px;
+             border-color:rgba(176,107,255,.7); background:rgba(36,0,60,.4); color:#e6d4ff; }
 
   /* Settings / pause */
   #settings { display:flex; flex-direction:column; gap:14px; align-items:stretch; text-align:left;
@@ -481,6 +492,7 @@
 
 <div id="hud">
   <div id="crosshair"><div class="dot"></div><div id="hitmark">✕</div></div>
+  <div id="chargebar"><i></i></div>
   <div class="panel" id="score">SCORE<b>0</b><i id="odmul">&#9889; &times;1.5</i></div>
   <div class="panel" id="wave">WAVE<b>1</b></div>
   <div id="combo">COMBO x2</div>
@@ -499,6 +511,7 @@
       <div class="wslot active" data-w="0">1·BLST</div>
       <div class="wslot" data-w="1">2·SHTG</div>
       <div class="wslot" data-w="2">3·RCKT</div>
+      <div class="wslot rail-only" data-w="3">4·RAIL</div>
     </div>
   </div>
 </div>
@@ -511,6 +524,7 @@
   <div class="tbtn" id="ultBtn" style="bottom:395px; right:100px; width:64px; height:64px; font-size:12px; border-color:rgba(255,46,136,.6); background:rgba(60,0,30,.4); color:#ffd0e2;">NOVA</div>
   <div class="tbtn" id="reloadBtn">RELOAD</div>
   <div class="tbtn" id="swapBtn">SWAP</div>
+  <div class="tbtn rail-only" id="railBtn">RAIL</div>
 </div>
 
 <div id="damageflash"></div>
@@ -546,7 +560,7 @@
           <div class="key"><b>WASD</b> Move</div>
           <div class="key"><b>MOUSE</b> Aim</div>
           <div class="key"><b>CLICK</b> Fire</div>
-          <div class="key"><b>1·2·3</b> Weapons</div>
+          <div class="key"><b>1·2·3<span class="rail-only">·4</span></b> Weapons</div>
           <div class="key"><b>SHIFT</b> Sprint</div>
           <div class="key"><b>Q</b> Dash</div>
           <div class="key"><b>E</b> Nova</div>
@@ -593,6 +607,7 @@
     <div class="final">FINAL SCORE<b id="finalScore">0</b></div>
     <div id="overStats"></div>
     <div id="overUps"></div>
+    <div id="overUnlock"></div>
     <div id="overMedals"></div>
     <div class="best" id="overBest">BEST <b>0</b></div>
     <div class="sub" id="overSub">You reached wave 1.</div>
@@ -1557,7 +1572,29 @@ function noiseBurst(dur = 0.18, vol = 0.25) {
   const f = audioCtx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1800;
   src.connect(f); f.connect(g); g.connect(masterGain); src.start();
 }
+// Item 40 — the RAILGUN's charge whine: the one sound that lasts as long as a button is held,
+// so unlike beep() it keeps a handle and has to be stopped. setCharge() owns both calls.
+let railWhine = null;
+function startRailWhine(dur) {
+  stopRailWhine();
+  if (!audioCtx || settings.volume <= 0) return;
+  const t0 = audioCtx.currentTime, o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = 'sawtooth'; o.frequency.setValueAtTime(55, t0); o.frequency.exponentialRampToValueAtTime(440, t0 + dur);
+  g.gain.setValueAtTime(0.01, t0); g.gain.exponentialRampToValueAtTime(0.09, t0 + dur);
+  o.connect(g); g.connect(masterGain); o.start(t0);
+  railWhine = { o, g };
+}
+function stopRailWhine() {
+  if (!railWhine) return;
+  const { o, g } = railWhine, t = audioCtx.currentTime, v = g.gain.value;
+  railWhine = null;
+  g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(v, t); g.gain.linearRampToValueAtTime(0, t + 0.04);
+  o.stop(t + 0.05);
+}
 const sfx = {
+  railgun: () => { beep({ freq: 1400, slideTo: 60, type: 'sawtooth', dur: 0.22, vol: 0.2 });
+                   beep({ freq: 75, slideTo: 32, type: 'sine', dur: 0.35, vol: 0.28 }); noiseBurst(0.2, 0.26); },
+  railFull: () => beep({ freq: 1760, type: 'sine', dur: 0.09, vol: 0.12 }),
   blaster: () => beep({ freq: 720, slideTo: 180, type: 'sawtooth', dur: 0.09, vol: 0.11 }),
   shotgun: () => { beep({ freq: 240, slideTo: 70, type: 'sawtooth', dur: 0.16, vol: 0.16 }); noiseBurst(0.14, 0.16); },
   rocket:  () => { beep({ freq: 160, slideTo: 60, type: 'square', dur: 0.22, vol: 0.16 }); noiseBurst(0.1, 0.12); },
@@ -1683,6 +1720,7 @@ document.addEventListener('keydown', e => {
   if (e.code === 'Digit1') selectWeapon(0);
   if (e.code === 'Digit2') selectWeapon(1);
   if (e.code === 'Digit3') selectWeapon(2);
+  if (e.code === 'Digit4') selectWeapon(3);
   if (e.code === 'KeyP') togglePause();
   if (e.code === 'Escape' && state.running && !state.paused) pauseGame();
   if (e.code === 'Space') e.preventDefault();
@@ -1739,6 +1777,21 @@ const weapons = [
   { name: 'ROCKET', kind: 'rocket', mag: 4, magSize: 4, baseMag: 4, reserve: 8, fireRate: 0.85,
     damage: 120, splash: 9, range: 220, spread: 0, pellets: 1, reloadTime: 1.6, recoil: 0.5, kickSpring: 55, muzzleZ: -1.05, color: 0xff6a3a, snd: sfx.rocket },
 ];
+// Item 40 — the RAILGUN joins `weapons` only once it is owned, so everything that walks the
+// list (wheel, SWAP, mags, the recap) needs no idea it can be locked. Reaching wave
+// RAIL_UNLOCK_WAVE saves the unlock under its own key; the gun is handed over by the next
+// resetGame(), never mid-run. Hold to charge, release to fire (updateRail).
+const RAILGUN = { name: 'RAILGUN', kind: 'rail', mag: 5, magSize: 5, baseMag: 5, reserve: 10, fireRate: 0.25,
+  damage: 90, chargeTime: 0.6, range: 220, spread: 0, pellets: 1, reloadTime: 2.2, recoil: 0.6, kickSpring: 50, muzzleZ: -1.08, color: 0xb06bff, snd: sfx.railgun };
+const RAIL_KEY = 'neonstrike.railgun', RAIL_UNLOCK_WAVE = 10, RAIL_RESERVE_MAX = 15;
+let railUnlocked = false;
+try { railUnlocked = localStorage.getItem(RAIL_KEY) === '1'; } catch {}
+function grantRailgun() {
+  if (!railUnlocked || weapons.includes(RAILGUN)) return;
+  weapons.push(RAILGUN);
+  document.body.classList.add('has-rail');
+}
+grantRailgun();
 let currentWeapon = 0;
 const W = () => weapons[currentWeapon];
 let reloading = false, reloadTimer = 0, lastShot = 0;
@@ -1801,7 +1854,7 @@ function renderUpgradeCards() {
   rerollBtn.classList.toggle('used', state.rerolled);
 }
 function showUpgrades() {
-  state.choosing = true;
+  state.choosing = true; setCharge(0);
   if (!isTouch) document.exitPointerLock();
   upgradeChoices = drawUpgradeChoices();
   renderUpgradeCards();
@@ -1833,7 +1886,8 @@ upcardsEl.addEventListener('click', e => {
 });
 
 function selectWeapon(i) {
-  if (!state.running || i === currentWeapon) return;
+  if (!state.running || i === currentWeapon || !weapons[i]) return;
+  setCharge(0);   // swapping away drops a charge unspent
   currentWeapon = i;
   reloading = false;
   const w = W();
@@ -1846,6 +1900,7 @@ function reload() {
   const w = W();
   if (reloading || w.mag >= w.magSize || w.reserve <= 0 || !state.running) return;
   if (state.mutator && state.mutator.infiniteAmmo) return;   // FRENZY: no reloads needed
+  setCharge(0);
   reloading = true; reloadTimer = w.reloadTime * mods.reload;
   sfx.reload(); setReloadUI(true);
 }
@@ -1871,7 +1926,7 @@ function killClipRefund() {
 
 // ===========================================================================
 // Weapon viewmodel — one box-cluster model per weapon, swapped in selectWeapon.
-// Materials are shared across all three models; gunGlowMat is recolored to the
+// Materials are shared across all the models; gunGlowMat is recolored to the
 // weapon color on swap. All motion (bob/sway/recoil/reload) is procedural
 // offsets on the `gun` group, driven in update(). Keep every box's far edge at
 // z >= -1.1 so the viewmodel never clips walls when hugging them.
@@ -1905,7 +1960,15 @@ vmBox(vmRocket, vmDarkMat, 0.17, 0.17, 0.18, 0.28, -0.26, -0.33);
 vmBox(vmRocket, vmDarkMat, 0.035, 0.13, 0.24, 0.28, -0.10, -0.52);
 vmBox(vmRocket, vmDarkMat, 0.13, 0.035, 0.24, 0.435, -0.26, -0.52);
 vmBox(vmRocket, gunGlowMat, 0.27, 0.27, 0.05, 0.28, -0.26, -0.92);
-const weaponModels = [vmBlaster, vmShotgun, vmRocket];
+// RAILGUN — two long bare rails with the glow running in the gap, held by coil clamps
+const vmRail = new THREE.Group();
+vmBox(vmRail, vmBodyMat, 0.16, 0.19, 0.34, 0.28, -0.27, -0.40);
+vmBox(vmRail, vmBodyMat, 0.07, 0.045, 0.66, 0.28, -0.195, -0.77);
+vmBox(vmRail, vmBodyMat, 0.07, 0.045, 0.66, 0.28, -0.325, -0.77);
+vmBox(vmRail, gunGlowMat, 0.03, 0.035, 0.62, 0.28, -0.26, -0.76);
+for (const z of [-0.64, -0.82, -1.00]) for (const x of [0.225, 0.335]) vmBox(vmRail, vmDarkMat, 0.035, 0.20, 0.05, x, -0.26, z);
+vmBox(vmRail, vmDarkMat, 0.05, 0.05, 0.22, 0.28, -0.145, -0.42);
+const weaponModels = [vmBlaster, vmShotgun, vmRocket, vmRail];
 weaponModels.forEach((m, i) => { m.visible = i === 0; gun.add(m); });
 
 // Muzzle flash — a star sprite (drawn once on a small canvas) on 2 crossed
@@ -1963,7 +2026,7 @@ const TRACER_WIDTH = 0.16;
 const _trMid = new THREE.Vector3(), _trDir = new THREE.Vector3(), _trCam = new THREE.Vector3(),
       _trRight = new THREE.Vector3(), _trNormal = new THREE.Vector3(), _trMat = new THREE.Matrix4();
 const _TR_UP = new THREE.Vector3(0, 1, 0);
-function spawnTracer(from, to, color = 0x9ff6ff) {
+function spawnTracer(from, to, color = 0x9ff6ff, width = TRACER_WIDTH, life = 0.06) {
   let mesh = tracerPool.pop();
   if (!mesh) {
     mesh = new THREE.Mesh(TRACER_GEO, new THREE.MeshBasicMaterial({
@@ -1985,9 +2048,9 @@ function spawnTracer(from, to, color = 0x9ff6ff) {
   _trMat.makeBasis(_trRight, _trDir, _trNormal);
   mesh.quaternion.setFromRotationMatrix(_trMat);
   mesh.position.copy(_trMid);
-  mesh.scale.set(TRACER_WIDTH, dist, 1);
+  mesh.scale.set(width, dist, 1);
   mesh.material.color.setHex(color); mesh.material.opacity = 0.9; mesh.visible = true;
-  scene.add(mesh); tracers.push({ mesh, life: 0.06 });
+  scene.add(mesh); tracers.push({ mesh, life, span: life });
 }
 // Particles — pooled records drawn as ONE instanced mesh (item 111). They were a mesh each,
 // and a kill throws 26 of them: a NOVA into a crowd put 1150 draw calls on the frame and
@@ -3122,6 +3185,7 @@ function spawnRandomPickup(forceType) {
 // ===========================================================================
 const state = { running: false, paused: false, choosing: false, rerolled: false, score: 0, wave: 0, toSpawn: 0, spawnTimer: 0,
                 combo: 1, comboTimer: 0, betweenWaves: 0, pickupTimer: 8, shake: 0, time: 0, slowmo: 0, ult: 0, mutator: null,
+                charge: 0,   // item 40: RAILGUN charge, 0..1. Written only by setCharge()
                 // Item 82: the NEXT wave's mutator, rolled a gap early because the floor it
                 // owns has to rise before the wave starts. Lives on state so item 58's
                 // t = 0 reset diff reports it by name if resetGame ever forgets it.
@@ -3158,6 +3222,7 @@ function startWave(n) {
   state.wave = n;
   state.waveClean = true;   // item 41 — UNTOUCHABLE; any hit taken this wave clears it
   if (n >= 15) awardMedal('survivor');
+  if (n >= RAIL_UNLOCK_WAVE) unlockRailgun();
   state.toSpawn = 4 + Math.floor(n * 1.7);
   state.spawnTimer = 0;
   document.querySelector('#wave b').textContent = n;
@@ -3244,6 +3309,8 @@ const ui = {
   lowhp: document.getElementById('lowhp'),
   hitmark: document.getElementById('hitmark'),
   pickuptip: document.getElementById('pickuptip'),
+  charge: document.getElementById('chargebar'),
+  chargeFill: document.querySelector('#chargebar i'),
   slots: Array.from(document.querySelectorAll('.wslot')),
   dashBar: document.getElementById('dashbar'),
   dashFill: document.getElementById('dashfill'),
@@ -3382,6 +3449,7 @@ function saveMedals() { try { localStorage.setItem(MEDALS_KEY, JSON.stringify(me
 
 const MEDAL_TOAST_T = 2.4, MEDAL_TOAST_GAP = 0.25;
 const medalToast = document.getElementById('medaltoast');
+const medalToastLabel = document.getElementById('mt-label');
 const medalToastName = document.getElementById('mt-name');
 const medalToastHint = document.getElementById('mt-hint');
 const medalQueue = [];
@@ -3390,17 +3458,29 @@ function awardMedal(id) {
   if (medalSave.earned[id]) return;
   medalSave.earned[id] = 1;
   saveMedals();   // rare (ten times in a profile's life), so a sync write here is free
-  medalQueue.push(id);
+  queueToast('MEDAL UNLOCKED', MEDALS.find(x => x.id === id));
+}
+// Item 40 shares the medal toast: wave 10 is a boss wave, and this is the one banner that
+// already sits clear of the boss title card.
+function unlockRailgun() {
+  if (railUnlocked) return;
+  railUnlocked = true;
+  try { localStorage.setItem(RAIL_KEY, '1'); } catch {}
+  queueToast('NEW WEAPON', { icon: '⌁', name: 'RAILGUN UNLOCKED', hint: 'Yours from the next run on' });
+}
+function queueToast(label, m) {
+  medalQueue.push({ label, m });
   if (!medalShowing) showNextMedal();
 }
 // Serial queue: two medals unlocking on the same kill play one after the other instead of
 // the second overwriting the first. The display timer and the inter-toast gap both live in
 // medalTO, so the single clearTimeout in hideMedalToast kills whichever one is pending.
 function showNextMedal() {
-  const id = medalQueue.shift();
-  if (!id) { medalShowing = false; return; }
-  const m = MEDALS.find(x => x.id === id);
+  const next = medalQueue.shift();
+  if (!next) { medalShowing = false; return; }
+  const m = next.m;
   medalShowing = true;
+  medalToastLabel.textContent = next.label;
   medalToastName.textContent = `${m.icon} ${m.name}`;
   medalToastHint.textContent = m.hint;
   sfx.medal();
@@ -3427,7 +3507,8 @@ function renderMedalGrid() {
   }).join('');
 }
 // Hoisted so the ARSENAL check below allocates no closure on the kill path.
-const medalHasWeaponKill = w => state.stats.wkills[w.name];
+// The RAILGUN is exempt: owning it must not make the three-weapon medal harder.
+const medalHasWeaponKill = w => w === RAILGUN || state.stats.wkills[w.name];
 
 // Blast multi-kill counter, for NOVA and DEMOLITIONIST. Gated rather than always-on so it
 // cannot drift upward on ordinary kills and read like live state later. A cascade the
@@ -3452,17 +3533,7 @@ function fireWeapon() {
   const now = state.time;
   if (reloading || now - lastShot < w.fireRate * mods.fireRate) return;
   if (w.mag <= 0) { sfx.empty(); reload(); return; }
-  lastShot = now;
-  if (!(state.mutator && state.mutator.infiniteAmmo)) w.mag--;   // FRENZY: mag never drops
-  updateAmmoUI();
-  w.snd(); recoilV += w.recoil * 3.5;
-  state.shake = Math.min(0.4, state.shake + w.recoil * 0.3);
-
-  flashMat.color.setHex(w.color); muzzleLight.color.setHex(w.color);
-  muzzle.visible = true; muzzleT = 0.05;
-  muzzle.scale.setScalar(0.7); flashMat.opacity = 1;
-  muzzle.rotation.z = Math.random() * Math.PI;   // vary the star angle per shot
-  muzzleLight.intensity = 3;
+  spendShot(w);
 
   const origin = camera.getWorldPosition(new THREE.Vector3());
   camera.getWorldDirection(forward);
@@ -3474,13 +3545,7 @@ function fireWeapon() {
     return;
   }
   // hitscan (1 or many pellets) — build the target list once, not once per pellet.
-  // Cores are separate targets: hitting one is a crit.
-  _hitTargets.length = 0;
-  // The hit Mesh, never the root Group: intersectObjects is non-recursive.
-  for (const e of enemies) { _hitTargets.push(e.vis.hit); _hitTargets.push(e.vis.crit); }
-  for (const o of obstacles) _hitTargets.push(o.mesh);
-  for (const wl of walls) _hitTargets.push(wl);
-  _hitTargets.push(floor);
+  buildHitTargets();
   state.stats.shots += w.pellets;
   for (let p = 0; p < w.pellets; p++) {
     const dir = forward.clone();
@@ -3514,6 +3579,92 @@ function fireWeapon() {
     }
     spawnTracer(muzzleWorld, end, w.color);
   }
+}
+// One round out of the mag, plus everything a shot does to the gun itself.
+function spendShot(w) {
+  lastShot = state.time;
+  if (!(state.mutator && state.mutator.infiniteAmmo)) w.mag--;   // FRENZY: mag never drops
+  updateAmmoUI();
+  w.snd(); recoilV += w.recoil * 3.5;
+  state.shake = Math.min(0.4, state.shake + w.recoil * 0.3);
+
+  flashMat.color.setHex(w.color); muzzleLight.color.setHex(w.color);
+  muzzle.visible = true; muzzleT = 0.05;
+  muzzle.scale.setScalar(0.7); flashMat.opacity = 1;
+  muzzle.rotation.z = Math.random() * Math.PI;   // vary the star angle per shot
+  muzzleLight.intensity = 3;
+}
+// Cores are separate targets: hitting one is a crit.
+function buildHitTargets() {
+  _hitTargets.length = 0;
+  // The hit Mesh, never the root Group: intersectObjects is non-recursive.
+  for (const e of enemies) { _hitTargets.push(e.vis.hit); _hitTargets.push(e.vis.crit); }
+  for (const o of obstacles) _hitTargets.push(o.mesh);
+  for (const wl of walls) _hitTargets.push(wl);
+  _hitTargets.push(floor);
+}
+
+// Item 40 — the RAILGUN. state.charge runs 0..1 while fire is held and the release spends it.
+// Anything that takes the gun away first (swap, reload, pause, upgrade cards, death) goes
+// through setCharge(0), which costs no round.
+const RAIL_MIN_DMG = 0.2;   // share of the damage a bare tap deals
+function setCharge(c) {
+  if (c === state.charge) return;
+  if (state.charge === 0) startRailWhine(RAILGUN.chargeTime * mods.fireRate);
+  if (c === 0) stopRailWhine();
+  if (c >= 1) sfx.railFull();
+  state.charge = c;
+  ui.charge.style.opacity = c > 0 ? 1 : 0;
+  ui.charge.classList.toggle('full', c >= 1);
+  ui.chargeFill.style.width = c * 100 + '%';
+}
+function updateRail(dt, held) {
+  if (!held) {
+    if (state.charge > 0) { const c = state.charge; setCharge(0); fireRail(c); }
+    return;
+  }
+  if (reloading || state.charge >= 1) return;
+  if (state.charge === 0) {
+    if (state.time - lastShot < RAILGUN.fireRate * mods.fireRate) return;
+    if (RAILGUN.mag <= 0) { lastShot = state.time; sfx.empty(); reload(); return; }
+  }
+  setCharge(Math.min(1, state.charge + dt / (RAILGUN.chargeTime * mods.fireRate)));
+}
+// A full charge goes through everybody on the ray, a raised bulwark shield included, and
+// stops at the arena. Anything less stops at the first body, and a shield blocks it.
+function fireRail(c) {
+  const w = RAILGUN, full = c >= 1;
+  spendShot(w);
+  const origin = camera.getWorldPosition(new THREE.Vector3());
+  camera.getWorldDirection(forward);
+  const muzzleWorld = muzzle.getWorldPosition(new THREE.Vector3());
+  buildHitTargets();
+  state.stats.shots++;
+  raycaster.set(origin, forward); raycaster.far = w.range;
+  const hits = raycaster.intersectObjects(_hitTargets, false);
+  const end = origin.clone().addScaledVector(forward, w.range);
+  // Everyone on the ray is collected before anyone is hurt: a kill can cascade and empty the
+  // list this lookup needs, and a corpse would then read as a wall.
+  const struck = [];
+  for (const hit of hits) {
+    const enemy = enemies.find(e => e.vis.hit === hit.object || e.vis.crit === hit.object);
+    if (!enemy) { end.copy(hit.point); burst(hit.point, w.color, 10, 12); break; }
+    if (struck.some(h => h.enemy === enemy)) continue;
+    if (!full && bulwarkBlocks(enemy, forward)) {
+      end.copy(hit.point); burst(hit.point, 0xffd9a0, 6, 10); sfx.clink();
+      if (!(enemy._plateFlash > 0)) spawnShockRing(hit.point.x, hit.point.z, 0xffd9a0, 2);
+      enemy._plateFlash = PLATE_FLASH_T;
+      break;
+    }
+    struck.push({ enemy, hit, crit: hits.some(h => h.object === enemy.vis.crit) });
+    if (!full) { end.copy(hit.point); break; }
+  }
+  spawnTracer(muzzleWorld, end, w.color, 0.18 + 0.26 * c, 0.1 + 0.12 * c);
+  spawnTracer(muzzleWorld, end, 0xffffff, 0.06 + 0.1 * c, 0.06 + 0.08 * c);
+  if (struck.length) state.stats.hits++;
+  const dmg = w.damage * mods.damage * (RAIL_MIN_DMG + (1 - RAIL_MIN_DMG) * c);
+  for (const { enemy, hit, crit } of struck)
+    if (enemy.hp > 0) damageEnemy(enemy, dmg * (crit ? mods.crit : 1), hit.point, crit, w, hit.distance);
 }
 
 // BULWARK front shield: while up, shots coming at the front face are blocked.
@@ -4042,14 +4193,19 @@ function update(dt) {
     flashMat.opacity = mk;
     muzzleLight.intensity = 3 * mk;
     if (mk === 0) muzzle.visible = false;
-  }
+  } else if (state.charge > 0) {   // item 40: the charge gathers at the muzzle
+    muzzle.visible = true; muzzle.rotation.z = t * 6;
+    muzzle.scale.setScalar(0.15 + 0.45 * state.charge); flashMat.opacity = 0.25 + 0.6 * state.charge;
+    flashMat.color.setHex(vw.color); muzzleLight.color.setHex(vw.color); muzzleLight.intensity = 1.5 * state.charge;
+  } else if (muzzle.visible) { muzzle.visible = false; muzzleLight.intensity = 0; }   // a charge dropped unfired
 
   // ----- reload -----
   if (reloading) { reloadTimer -= dt; if (reloadTimer <= 0) finishReload(); }
 
   // ----- firing -----
   const wantFire = isTouch ? touchFire : (mouseDown && (pointerLocked || probe.driven));
-  if (wantFire) fireWeapon();
+  if (W().kind === 'rail') updateRail(dt, wantFire);
+  else if (wantFire) fireWeapon();
 
   // ----- enemies -----
   // Nothing in here may remove an enemy: a list that shrinks under the loop leaves the index
@@ -4459,7 +4615,7 @@ function update(dt) {
 
   // ----- tracers / particles -----
   for (let i = tracers.length - 1; i >= 0; i--) {
-    const tr = tracers[i]; tr.life -= dt; tr.mesh.material.opacity = Math.max(0, tr.life / 0.06) * 0.9;
+    const tr = tracers[i]; tr.life -= dt; tr.mesh.material.opacity = Math.max(0, tr.life / tr.span) * 0.9;
     if (tr.life <= 0) { scene.remove(tr.mesh); tr.mesh.visible = false; tracerPool.push(tr.mesh); tracers.splice(i, 1); }
   }
   for (let i = particles.length - 1; i >= 0; i--) {
@@ -4549,8 +4705,9 @@ function collectPickup(p) {
     // refill reserves for limited weapons
     weapons[1].reserve = Math.min(48, weapons[1].reserve + 16);
     weapons[2].reserve = Math.min(16, weapons[2].reserve + 3);
+    if (weapons[3]) weapons[3].reserve = Math.min(RAIL_RESERVE_MAX, weapons[3].reserve + 3);
     updateAmmoUI();
-    flashTip('+AMMO  SHOTGUN / ROCKET', '#ffe23a');
+    flashTip(weapons[3] ? '+AMMO  SHOTGUN / ROCKET / RAIL' : '+AMMO  SHOTGUN / ROCKET', '#ffe23a');
   }
 }
 
@@ -4776,6 +4933,7 @@ if (isTouch) {
   document.getElementById('dashBtn').addEventListener('touchstart', e => { e.preventDefault(); wantDash = true; }, { passive: false });
   document.getElementById('ultBtn').addEventListener('touchstart', e => { e.preventDefault(); wantUlt = true; }, { passive: false });
   document.getElementById('reloadBtn').addEventListener('touchstart', e => { e.preventDefault(); reload(); }, { passive: false });
+  document.getElementById('railBtn').addEventListener('touchstart', e => { e.preventDefault(); selectWeapon(3); }, { passive: false });
   document.getElementById('swapBtn').addEventListener('touchstart', e => { e.preventDefault(); selectWeapon((currentWeapon + 1) % weapons.length); }, { passive: false });
 
   canvas.addEventListener('touchstart', e => {
@@ -5128,7 +5286,7 @@ function escapeHtml(s) {
 function togglePause() { if (state.paused) resumeGame(); else pauseGame(); }
 function pauseGame() {
   if (!state.running || state.paused) return;
-  state.paused = true;
+  state.paused = true; setCharge(0);   // or the release would fire on resume
   if (!isTouch) document.exitPointerLock();
   startCard.classList.add('hidden'); overCard.classList.add('hidden');
   pauseCard.classList.remove('hidden'); overlay.classList.remove('hidden');
@@ -5161,6 +5319,7 @@ function resetGame() {
   player.yaw = Math.PI; player.pitch = 0;
   player.maxHp = 100; player.hp = 100; player.onGround = true; player.invuln = 0;
 
+  setCharge(0); grantRailgun();   // before the mags are sized
   mods = baseMods(); applyMagMod();
   trailSegs.forEach(freeTrailSeg); trailSegs.length = 0; dashTrailT = 0;
   waspTrail.forEach(freeWaspTrail); waspTrail.length = 0;
@@ -5175,6 +5334,7 @@ function resetGame() {
   weapons[0].mag = weapons[0].magSize; weapons[0].reserve = Infinity;
   weapons[1].mag = weapons[1].magSize; weapons[1].reserve = 24;
   weapons[2].mag = weapons[2].magSize; weapons[2].reserve = 8;
+  RAILGUN.mag = RAILGUN.magSize; RAILGUN.reserve = 10;
   currentWeapon = 0; reloading = false; gunGlowMat.color.setHex(weapons[0].color);
   weaponModels.forEach((m, j) => m.visible = j === 0);
   muzzle.position.z = weapons[0].muzzleZ; muzzleLight.position.z = weapons[0].muzzleZ;
@@ -5239,7 +5399,7 @@ function startGame() {
   startWave(1);
 }
 function gameOver() {
-  state.running = false; state.paused = false;
+  state.running = false; state.paused = false; setCharge(0);
   state.mutator = null;   // death mid-mutator must not leak into the next run
   hideBossCard(true);     // dying mid-intro must not leave the card glowing behind the death card
   hideOverdriveBanner(true);   // item 47: same, for an OVERDRIVE announce still on screen
@@ -5263,6 +5423,10 @@ function gameOver() {
   const ups = document.getElementById('overUps');
   ups.innerHTML = state.upgrades.map(u => `<span class="chip ${u.rarity}">${u.name}</span>`).join('');
   ups.style.display = state.upgrades.length ? 'flex' : 'none';
+  // Item 40: tease the unlock, or confirm the one this run just earned; then nothing.
+  document.getElementById('overUnlock').textContent =
+    !railUnlocked ? `REACH WAVE ${RAIL_UNLOCK_WAVE} TO UNLOCK: RAILGUN`
+    : !weapons.includes(RAILGUN) ? (isTouch ? 'RAILGUN UNLOCKED: TAP RAIL NEXT RUN' : 'RAILGUN UNLOCKED: PRESS 4 NEXT RUN') : '';
   // Item 41: VETERAN lands here because it is the one medal with no in-run moment — the
   // recap stamp below IS its feedback, so it never toasts. Flush the counters this run
   // accumulated, then hard-cut whatever toast is on screen: the death card owns the
@@ -5367,6 +5531,7 @@ window.__probe = {
   // Item 41 — the persistent medal blob. Deliberately NOT part of probes.mjs's SNAPSHOT:
   // its counters climb during a run by design, so a leak diff would read them as a leak.
   get medals()        { return medalSave; },
+  get railUnlocked()  { return railUnlocked; },   // item 40: the saved unlock; `weapons` says whether this run has it
   get currentWeapon() { return currentWeapon; },
   get reloading()     { return reloading; },
   // --- pooled entities: every live list and its free list, for the leak probes ---

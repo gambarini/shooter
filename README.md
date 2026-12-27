@@ -14,6 +14,7 @@ dependencies, no bundler: the entire game is one `index.html`.
 | `Mouse` | Aim |
 | `Click` | Fire |
 | `1` · `2` · `3` | Switch weapon — Blaster · Shotgun · Rocket |
+| `4` | Railgun — hold fire to charge, release to shoot (unlocked by reaching wave 10) |
 | `Shift` | Sprint |
 | `Q` | Dash |
 | `E` | Nova (screen-clearing burst) |

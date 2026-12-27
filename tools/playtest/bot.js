@@ -77,7 +77,8 @@ window.__bot = (() => {
 
     const w = p.weapons[p.currentWeapon];
     if (w.mag <= 0 && !p.reloading) p.fn.reload();
-    p.setFire(!!target && !p.reloading && w.mag > 0);
+    // The railgun fires on release (item 40): let go for a frame once it is charged.
+    p.setFire(!!target && !p.reloading && w.mag > 0 && !(p.state.charge >= 1));
 
     if (cfg.move) {
       // Strafe constantly (dodges shooters, keeps the camera moving so bloom and

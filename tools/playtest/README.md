@@ -55,6 +55,7 @@ Before believing any FPS number:
 | **two runs through both bosses** (item 104) | a boss model, its light or its death clip surviving a restart taken while the clip plays |
 | **every enemy model follows its state** (items 103, 104, 107) | a telegraph drawn with the wrong clip, a kill that skips its death clip or never gives the slot back, and a pooled model that hands the next spawn the white fuse, the dive rotation or the open shield its last wearer died with |
 | **an exploder's blast, wherever it sits in the enemy list** (item 109) | a removal inside the enemy loop, which throws, or skips or double-steps an enemy for a frame |
+| **the RAILGUN and its unlock** (item 40) | an unlock that is lost, repeated or handed over twice, a charge that fires or spends a round when it is interrupted, a full charge that stops at the first enemy |
 | **the sparks of a mass kill are one draw call** (item 111) | a per-particle mesh, which stalls the frame a NOVA lands |
 | **fresh-page precondition, per scenario** | a scenario that starts from the last one's leftovers instead of its own setup (item 73) |
 | **visual A/B vs a git ref** (opt-in) | a "purely cosmetic" refactor that moved the frame — a MAD score per camera pose against an older build, with the worst tile named — including an enemy lineup (item 101) holding every type, both bosses, the elites and minis in their telegraph states |
@@ -226,7 +227,7 @@ re-record it with `--save-baseline` rather than loosening the 0.8 tolerance.
     make playtest ARGS="--keep-open"          leave Chrome up to poke at a failure
     make playtest ARGS="--seed 7"             a different, still reproducible run
     make playtest ARGS="--waves 6 --turbo 8"  a longer soak
-    make playtest ARGS="--scenario perf"      one scenario (default: soak,chaos,perf,boss,medals,arena,layout,models,blast)
+    make playtest ARGS="--scenario perf"      one scenario (default: soak,chaos,perf,boss,medals,arena,layout,models,blast,rail)
     make playtest ARGS="--scenario ab --baseline v0.21.5"   diff the frame against a git ref
     make playtest ARGS="--scenario ab --save-poses"        write every pose even on a pass
     make playtest ARGS="--save-baseline"      record this machine's perf numbers
@@ -270,6 +271,7 @@ would also wipe the medals, best score and name saved in the profile you kept.
     scenarios/lookdev.mjs close-ups of every enemy model at play distances (items 102–104; opt-in)
     scenarios/models.mjs each model state posed by its own clip, and clean pool reuse (item 103)
     scenarios/blast.mjs  an exploder detonating among weak neighbours, one frame at a time (item 109)
+    scenarios/rail.mjs   the RAILGUN: persistent unlock, charge, pierce, interruptions, touch slot (item 40)
     stage.mjs          a frozen arena to put chosen enemies on, for the last three (item 103)
 
 To add a check, add a field to `SNAPSHOT` in `probes.mjs` and assert on it — that is the
