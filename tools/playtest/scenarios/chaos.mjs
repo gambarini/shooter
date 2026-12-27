@@ -45,8 +45,8 @@ const rng = seed => { let s = seed >>> 0; return () => {
 // Keys the monkey may press. Escape and KeyP are deliberately absent: `probe.driven`
 // stands down the game's AUTOMATIC pauses (blur, visibility, lost pointer lock) but not
 // the explicit ones, so a single stray press parks an unattended run on the pause card
-// and every later wait times out. Pausing IS tested — as its own verb, at each moment,
-// where the resume is guaranteed. Note that Escape and KeyP would now LAND: since item 78
+// and every later wait times out. Pausing IS tested — as its own verb at each moment, and by
+// the two real keys in a leg of their own at the end — where the resume is guaranteed. Note that Escape and KeyP would now LAND: since item 78
 // `probe.setKey` dispatches the real event, so this list is the only thing keeping them out.
 const MONKEY_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft',
                      'KeyR', 'KeyQ', 'KeyE', 'KeyG', 'KeyF', 'Digit1', 'Digit2', 'Digit3'];
@@ -366,6 +366,24 @@ export default async function chaos(ctx) {
   ctx.check('pool conservation held across every hostile restart', violations.length === 0,
             violations.length ? violations.slice(0, 4).join('; ')
                               : `no pooled object was dropped across ${MOMENTS.length + 3} restarts`);
+
+  // --- the pause keys, pressed for real (item 80) ------------------------
+  // Every pause above goes through fn.togglePause(), which skips the keydown handler and the
+  // guards in it. Escape only ever pauses; P goes both ways; and while the upgrade cards are up
+  // the handler belongs to them. Each press here is deliberate and the run is handed back, which
+  // is why it can live beside a monkey that must never touch either key.
+  const keys = await ctx.eval(`return (async () => { ${ARM.replace(/return true;\s*$/, '')}
+    const tap = c => { p.setKey(c, true); p.setKey(c, false); return [p.state.paused, !document.getElementById('pauseCard').classList.contains('hidden')].join(); };
+    const out = { esc: tap('Escape'), escAgain: tap('Escape') }, t0 = p.state.time;
+    await new Promise(r => setTimeout(r, 200)); out.frozen = p.state.time === t0;
+    out.p = tap('KeyP'); await new Promise(r => setTimeout(r, 200)); out.moving = p.state.time > t0;
+    out.pPause = tap('KeyP'); out.pResume = tap('KeyP');
+    p.fn.showUpgrades(); out.cardsEsc = tap('Escape'); out.cardsP = tap('KeyP'); out.choosing = p.state.choosing; p.fn.pickUpgrade(0);
+    out.after = [p.state.running, p.state.paused, p.state.choosing].join(); return out; })();`, { awaitPromise: true });
+  const ON = 'true,true', OFF = 'false,false';
+  ctx.check('Escape pauses mid-fight, and a second Escape does not resume', keys.esc === ON && keys.escAgain === ON && keys.frozen, JSON.stringify(keys));
+  ctx.check('P resumes, pauses and resumes again', keys.p === OFF && keys.moving && keys.pPause === ON && keys.pResume === OFF, JSON.stringify(keys));
+  ctx.check('neither key pauses behind the upgrade cards', keys.cardsEsc === OFF && keys.cardsP === OFF && keys.choosing && keys.after === 'true,false,false', JSON.stringify(keys));
 
   await ctx.eval('window.__probe.setFire(false); return true;');
   ctx.chaos = { observed, missed, violations, gpu,

@@ -62,8 +62,9 @@ cannot reach the paths below.
 2. **Feel is not automatable**: recoil weight, audio pitch, bloom intensity, readability,
    whether a warning gives fair reaction time. Automation confirms presence, never
    intensity — these always get a user playtest as the final word.
-3. **Pause paths are automation-blind**: Esc mid-fight, alt-tab, click-to-relock, and
-   firing that needs a real pointer lock.
+3. **Pointer lock is automation-blind**: alt-tab, click-to-relock, firing through a real
+   lock, and Esc while the browser holds one (it takes the key and the lost lock pauses).
+   The Escape and P keys themselves are covered by `make playtest`.
 4. **Verify visuals with screenshots**, several compass directions for world-scale changes.
 5. **Write down what you could not check** in the Session Log entry's `Spot-checks owed`
    property — not only in the prose body.
