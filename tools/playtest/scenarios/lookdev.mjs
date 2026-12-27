@@ -33,7 +33,7 @@ const SHOTS = [
   ['mini', 'far', '', 14], ['mini', 'move', ''], ['mini', 'attack', bite],
   ['siegeMini', 'far', '', 14], ['siegeMini', 'move', ''], ['siegeMini', 'attack', bite],
   // Item 107: every grunt's death clip, at the pop, the break-up and the shrink.
-  ['medic', 'far', '', 14], ['medic', 'move', ''], ['medic', 'heal', `S.put(p.enemies.find(o => o.type === 'bulwark'), 3.4, e.mesh.position.z - 1); e.thinkT = 0;`, 9],
+  ['medic', 'far', '', 14], ['medic', 'move', ''], ['medic', 'revive', `const b = p.enemies.find(o => o.type === 'bulwark'); S.put(b, 3.4, e.mesh.position.z - 1); p.fn.damageEnemy(b, 1e9, null, false, null, 0, 'HARNESS'); if (e.revive) e.revive.t = 1.8;`, 9],
   ...['chaser', 'shooter', 'exploder', 'wasp', 'bulwark', 'splitter', 'mini', 'siegeMini', 'medic'].flatMap(k => [0.08, 0.35, 0.65].map(p =>
     [k, `death-${p * 100}`, `${k === 'wasp' ? 'y = 3.4; ' : ''}e.vis.setState('death', ${p});`, 6, 0, true])),
   ...['boss', 'artillery'].flatMap(k => [

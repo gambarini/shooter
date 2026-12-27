@@ -58,7 +58,7 @@ Before believing any FPS number:
 | **the RAILGUN and its unlock** (item 40) | an unlock that is lost, repeated or handed over twice, a charge that fires or spends a round when it is interrupted, a full charge that stops at the first enemy |
 | **weapon evolutions** (item 42) | a boss that offers nothing, something already owned, or swallows the normal cards; an evolution that survives a restart or does not change its gun |
 | **the daily challenge** (item 43) | two players getting different runs on one day, a normal run that is seeded, a daily score posted without its day or drawn on the wrong board |
-| **the MEDIC** (item 44) | a heal or a ward that outlives its medic, a beam left on screen by a death, a wave clear or a restart, a medic that lets you walk up to it |
+| **the MEDIC** (item 44) | an enemy raised twice, at full strength or after its medic died, a last medic that holds up the wave, a beam or a half-raised body left behind by a death, a wave clear or a restart, a medic that lets you walk up to it |
 | **the plasma grenade** (item 46) | one that does not stick, or loses the enemy it rides; a cooldown that can be beaten; a live fuse that survives a restart |
 | **combo banking** (item 48) | points banked twice or lost in the move, a hit that spares the pool, a pool carried into the next run |
 | **held fire** (item 112) | an empty gun clicking every frame, a cancelled touch that leaves FIRE held down |

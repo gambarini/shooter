@@ -1719,6 +1719,7 @@ const sfx = {
   throw: () => beep({ freq: 260, slideTo: 620, type: 'triangle', dur: 0.14, vol: 0.12 }),
   grenadeReady: () => beep({ freq: 880, slideTo: 1180, type: 'sine', dur: 0.1, vol: 0.06 }),
   fuse: p => beep({ freq: 620 + 900 * p, type: 'square', dur: 0.045, vol: 0.09 }),
+  revived: () => { beep({ freq: 330, slideTo: 990, type: 'sawtooth', dur: 0.3, vol: 0.09 }); beep({ freq: 165, slideTo: 330, type: 'square', dur: 0.3, vol: 0.05 }); },
   tether: () => { beep({ freq: 520, slideTo: 780, type: 'sine', dur: 0.22, vol: 0.07 }); beep({ freq: 780, slideTo: 1040, type: 'sine', dur: 0.22, vol: 0.05, delay: 0.1 }); },
   evolve: () => { [392, 523, 659, 1046].forEach((f, i) => beep({ freq: f, type: 'triangle', dur: 0.3, vol: 0.13, delay: i * 0.08 })); noiseBurst(0.3, 0.12); },
   bomblet: () => { beep({ freq: 190, slideTo: 55, type: 'sawtooth', dur: 0.16, vol: 0.1 }); noiseBurst(0.12, 0.12); },
@@ -2556,7 +2557,7 @@ const artilleryTurretGeo = new THREE.CylinderGeometry(1.4, 1.9, 1.3, 8);
 const artilleryBarrelGeo = new THREE.CylinderGeometry(0.3, 0.4, 3.0, 8);
 const SHARED_ENEMY_GEO = new Set([medicGeo, chaserGeo, shooterGeo, exploderGeo, waspGeo, bulwarkGeo, bulwarkShieldGeo, splitterGeo, miniGeo, siegeMiniGeo, bossGeo,
                                   artilleryGeo, artilleryTurretGeo, artilleryBarrelGeo]);
-function disposeEnemy(e) { e.vis.dispose(); }
+function disposeEnemy(e) { e.vis.dispose(); if (e.revive) { e.revive.vis.dispose(); e.revive = null; } }
 
 // ---------------------------------------------------------------------------
 // EnemyVisual (item 101) — the one seam between an enemy's gameplay and its look.
@@ -2858,7 +2859,7 @@ const fallApart = (v, p) => {
   v.root.scale.setScalar(v.dieScale * (1 - p * p * p));
   v.scrub('death', p);
 };
-const MEDIC_MODEL_STATES = { move: faceAndMove, heal: (v, yaw, clock) => { v.root.rotation.y = yaw; v.play('attack', clock); }, death: fallApart };
+const MEDIC_MODEL_STATES = { move: faceAndMove, revive: (v, yaw, clock) => { v.root.rotation.y = yaw; v.play('attack', clock); }, death: fallApart };
 const MELEE_MODEL_STATES = { move: faceAndMove, attack: bite, death: fallApart };
 const SHOOTER_MODEL_STATES = {
   move: faceAndMove, attack: bite, death: fallApart,
@@ -3122,8 +3123,8 @@ function spawnEnemy(wave) {
   const od = odDepth(wave);
   const boost = (1 + wave * 0.06) * (1 + 0.12 * od);
   const hp = ((isMedic ? 30 : isShooter ? 40 : isExploder ? 30 : isWasp ? 35 : isBulwark ? 110 : isSplitter ? 70 : 50) + wave * (isMedic ? 6 : isExploder ? 8 : isWasp ? 8 : isBulwark ? 15 : 12)) * (elite ? 2.5 : 1) * (mut ? mut.hpMul || 1 : 1) * (1 + 0.35 * od);
-  enemies.push({
-    mesh, vis, type, elite,
+  const born = {
+    mesh, vis, type, elite, tint, scale,
     hp, maxHp: hp,
     speed: (isMedic ? 5 : isShooter ? 3.5 : isExploder ? 7.5 + rnd() * 2 : isWasp ? 6 + rnd() * 1.5 : isBulwark ? 2.0 : isSplitter ? 4.6 : 5.5 + rnd() * 2.5) * boost * (elite === 'SWIFT' ? 1.6 : 1) * (mut ? mut.speedMul || 1 : 1),
     radius: (isWasp || isMedic ? 0.9 : isExploder ? 1.1 : isBulwark ? 1.6 : isSplitter ? 1.5 : 1.3) * scale, spin: Math.random() * 2 - 1, bob: Math.random() * Math.PI * 2,
@@ -3139,91 +3140,133 @@ function spawnEnemy(wave) {
     shieldUp: isBulwark,
     bwState: 'walk', bwT: 3 + rnd() * 2,
     chargeDir: isBulwark ? new THREE.Vector3() : null,
-    // medic: who it is healing, when it next thinks, and where it is headed
-    patient: null, thinkT: 0, goalX: x, goalZ: z, side: 1,
-  });
-  if (isMedic) flashTip('✚ MEDIC: KILL IT FIRST', '#32ff9a');
+    // medic: who it is raising, how long it has been the last one, and where it is headed
+    revive: null, loneT: 0, thinkT: 0, goalX: x, goalZ: z, side: 1,
+  };
+  born.fresh = isMedic ? null : { ...born };   // item 118: as it spawned, for a MEDIC to bring back
+  enemies.push(born);
+  if (isMedic) flashTip('✚ MEDIC REVIVES THE DEAD: SHOOT IT FIRST', '#32ff9a');
   if (elite) flashTip('⚠ ELITE ' + elite, '#' + ELITE_TINT[elite].toString(16).padStart(6, '0'));
 }
 
 // ---------------------------------------------------------------------------
-// MEDIC (item 44) — hovers over the strongest enemy near it, heals it and takes 30% off what
-// it is dealt, and runs from the player. Nothing is stored on the patient: whether someone is
-// warded is asked of the living medics, so killing one ends the ward on that same shot.
+// MEDIC (items 44, 118) — brings back what you kill. A death near an idle one starts a revive:
+// for REVIVE_T it stands still while the body climbs out of the floor under a beam, and
+// killing the medic in that time ends it. Each enemy comes back once, at half health and half
+// score. The one it is raising is a look and a record, not an enemy yet: no hitbox, no AI.
 // ---------------------------------------------------------------------------
-const MEDIC_HUE = 0x32ff9a, MEDIC_MAX = 2, MEDIC_Y = 4.5, MEDIC_RANGE = 14, MEDIC_LEASH = 17;
-const MEDIC_HEAL = 0.04, MEDIC_WARD = 0.7, MEDIC_KEEP = 13, MEDIC_THINK_T = 0.4;
-const medicOf = e => { for (const m of enemies) if (m.type === 'medic' && m.patient === e && m.hp > 0) return m; return null; };
+const MEDIC_HUE = 0x32ff9a, MEDIC_MAX = 2, MEDIC_Y = 4.5, MEDIC_KEEP = 13, MEDIC_THINK_T = 0.4;
+const REVIVE_T = 3, REVIVE_RANGE = 20, REVIVE_HP = 0.5, REVIVE_SINK = 2.8, MEDIC_LONE_T = 0.7;
 const flatDist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-function pickPatient(m) {
-  let best = null;
+// Called by killEnemy with the enemy that just died.
+function offerRevive(dead) {
+  if (!dead.fresh || dead.revived || dead.type === 'boss') return;   // minis carry no `fresh`
+  const at = dead.mesh.position;
+  let m = null;
   for (const e of enemies)
-    if (e.type !== 'medic' && e.hp > 0 && (!best || e.maxHp > best.maxHp) && flatDist(e.mesh.position, m.mesh.position) < MEDIC_RANGE && !medicOf(e)) best = e;
-  return best;
+    if (e.type === 'medic' && e.hp > 0 && !e.revive && flatDist(e.mesh.position, at) < Math.min(REVIVE_RANGE, m ? flatDist(m.mesh.position, at) : Infinity)) m = e;
+  if (!m) return;
+  const f = dead.fresh, vis = ENEMY_VISUALS[f.type](f.tint, f.scale);
+  vis.root.position.set(at.x, -REVIVE_SINK, at.z); scene.add(vis.root);
+  m.revive = { fresh: f, vis, x: at.x, z: at.z, y: f.type === 'wasp' ? f.hoverH : vis.restY * f.scale, t: 0 };
+  sfx.tether();
 }
-// Where to be: behind a pillar taller than it flies if one is handy, else on the far side of
-// the patient. With the player inside MEDIC_KEEP nothing else matters: away, curving round.
+function finishRevive(m) {
+  const { fresh, vis, x, y, z } = m.revive, hp = fresh.maxHp * REVIVE_HP;
+  m.revive = null;
+  vis.root.position.set(x, y, z);
+  enemies.push({ ...fresh, mesh: vis.root, vis, hp, maxHp: hp, scoreVal: fresh.scoreVal / 2, revived: true,
+                 orbitAngle: Math.atan2(z - player.pos.z, x - player.pos.x),
+                 diveDir: fresh.diveDir && new THREE.Vector3(), chargeDir: fresh.chargeDir && new THREE.Vector3() });
+  burst(vis.root.position, MEDIC_HUE, 18, 14, 0.22); emitRipple(x, z, 1);
+  sfx.revived();
+}
+// The medic was killed: whatever it was raising falls apart half built.
+function dropRevive(m) {
+  if (!m.revive) return;
+  if (m.revive.t > 0.25) flashTip('✚ REVIVE STOPPED', '#32ff9a');
+  m.revive.vis.die(); m.revive = null;
+}
+// Where to be while idle: just behind whoever is closest to the player, which is where the next
+// body will fall. With the player inside MEDIC_KEEP nothing else matters: away, curving round.
 function medicGoal(m) {
   const p = m.mesh.position, pl = player.pos, d = flatDist(p, pl) || 1;
-  const near = m.patient ? m.patient.mesh.position : p;
   if (d < MEDIC_KEEP) {
     const ax = (p.x - pl.x) / d, az = (p.z - pl.z) / d;
     if (Math.max(Math.abs(p.x), Math.abs(p.z)) > ARENA - 8) m.side = ax * p.z - az * p.x > 0 ? 1 : -1;   // cornered: slide along the wall
     m.goalX = p.x + ax * 8 - az * 6 * m.side; m.goalZ = p.z + az * 8 + ax * 6 * m.side;
     return;
   }
-  // Nobody to heal: wait in the open. A lone medic hiding would only stall the wave.
-  if (!m.patient) { m.goalX = p.x; m.goalZ = p.z; return; }
-  let best = 16;
-  const nd = flatDist(near, pl) || 1;
-  m.goalX = near.x + (near.x - pl.x) / nd * 5; m.goalZ = near.z + (near.z - pl.z) / nd * 5;
-  for (const o of obstacles) {
-    if (o.h < MEDIC_Y + 1) continue;
-    const c = o.mesh.position, od = flatDist(c, pl) || 1, back = Math.max(o.hw, o.hd) + 2.5;
-    const x = c.x + (c.x - pl.x) / od * back, z = c.z + (c.z - pl.z) / od * back;
-    if (od + back < MEDIC_KEEP + 1 || Math.hypot(x - near.x, z - near.z) > MEDIC_RANGE - 2) continue;
-    const go = Math.hypot(x - p.x, z - p.z);
-    if (go < best) { best = go; m.goalX = x; m.goalZ = z; }
+  let front = null, near = Infinity;
+  for (const e of enemies) {
+    const ed = e.type === 'medic' ? Infinity : flatDist(e.mesh.position, pl);
+    if (ed < near) { near = ed; front = e.mesh.position; }
   }
+  if (!front) { m.goalX = p.x; m.goalZ = p.z; return; }
+  const k = Math.max(near + 6, MEDIC_KEEP + 2) / (near || 1);
+  m.goalX = pl.x + (front.x - pl.x) * k; m.goalZ = pl.z + (front.z - pl.z) * k;
+}
+function onlyMedicsLeft() {
+  if (state.toSpawn > 0) return false;
+  for (const e of enemies) if (e.type !== 'medic' || e.revive) return false;
+  return true;
 }
 function updateMedic(e, yaw, dt) {
-  const p = e.mesh.position, held = e.patient;
-  if (held && (held.hp <= 0 || !enemies.includes(held) || flatDist(held.mesh.position, p) > MEDIC_LEASH)) { e.patient = null; e.thinkT = 0; }
-  e.thinkT -= dt;
-  if (e.thinkT <= 0 || flatDist(p, player.pos) < MEDIC_KEEP) {
-    if (!e.patient && (e.patient = pickPatient(e))) sfx.tether();
-    medicGoal(e);
-    if (e.thinkT <= 0) {
-      e.thinkT = MEDIC_THINK_T;
-      if (e.patient && e.patient.hp < e.patient.maxHp) burst(e.patient.mesh.position, MEDIC_HUE, 3, 6, 0.2);
-    }
+  const p = e.mesh.position, v = e.revive;
+  if (v) {   // committed: it does not move until the body is up
+    v.t += dt;
+    const k = Math.min(1, v.t / REVIVE_T);
+    v.vis.root.position.y = -REVIVE_SINK + (v.y + REVIVE_SINK) * k;
+    v.vis.root.rotation.y = Math.atan2(player.pos.x - v.x, player.pos.z - v.z);
+    if (k >= 1) finishRevive(e);   // joins the end of the list, which the enemy loop has already passed
+  } else {
+    e.thinkT -= dt;
+    if (e.thinkT <= 0 || flatDist(p, player.pos) < MEDIC_KEEP) { medicGoal(e); if (e.thinkT <= 0) e.thinkT = MEDIC_THINK_T; }
+    const dx = e.goalX - p.x, dz = e.goalZ - p.z, d = Math.hypot(dx, dz);
+    if (d > 0.3) { const k = Math.min(1, e.speed * dt / d); p.x += dx * k; p.z += dz * k; }
   }
-  const dx = e.goalX - p.x, dz = e.goalZ - p.z, d = Math.hypot(dx, dz), step = e.speed * dt;
-  if (d > 0.3) { const k = Math.min(1, step / d); p.x += dx * k; p.z += dz * k; }
+  // Nobody left to raise and nobody coming: it gives out by itself, and never holds up a wave.
+  e.loneT = onlyMedicsLeft() ? e.loneT + dt : 0;
+  if (e.loneT >= MEDIC_LONE_T) spent.push(e);
   p.y = MEDIC_Y + Math.sin(e.bob) * 0.35;
-  const t = e.patient;
-  if (t) t.hp = Math.min(t.maxHp, t.hp + t.maxHp * MEDIC_HEAL * dt);
-  e.vis.setState(t ? 'heal' : 'move', yaw, e.bob / 3);
+  e.vis.setState(e.revive ? 'revive' : 'move', yaw, e.bob / 3);
 }
-// The beams, one pair of quads per medic there can be. Redrawn from the living medics at the
-// end of every step, so there is no beam to forget: no medic, no patient, no beam.
+const spent = [];   // like `detonating`: they leave the list once the enemy loop is done
+function retireMedics() {
+  for (const e of spent) {
+    const i = enemies.indexOf(e);
+    if (i < 0) continue;
+    enemies.splice(i, 1); burst(e.mesh.position, MEDIC_HUE, 16, 10, 0.2); e.vis.die();
+  }
+  spent.length = 0;
+}
+// The beams, one set per medic there can be: a pair of quads to the body and a ring on the
+// floor that closes on it as it rises. Redrawn from the living medics at the end of every step,
+// so there is nothing to forget: no medic, no revive, no beam.
 const tethers = Array.from({ length: MEDIC_MAX }, () => {
   const glow = makeTracerMesh(), core = makeTracerMesh();
   glow.material.color.setHex(MEDIC_HUE); core.material.color.setHex(0xd8ffe9);
-  for (const m of [glow, core]) { m.visible = false; scene.add(m); }
-  return { glow, core };
+  const ring = new THREE.Mesh(SHOCK_GEO, new THREE.MeshBasicMaterial({
+    color: MEDIC_HUE, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.08; ring.renderOrder = 3;
+  for (const m of [glow, core, ring]) { m.visible = false; scene.add(m); }
+  return { glow, core, ring };
 });
+const _tetherTo = new THREE.Vector3();
 function drawTethers() {
   let n = 0;
   for (const e of enemies) {
-    if (e.type !== 'medic' || !e.patient || e.patient.hp <= 0 || n >= MEDIC_MAX) continue;
-    const { glow, core } = tethers[n++], beat = 0.5 + 0.5 * Math.sin(state.time * 9);
-    stretchBeam(glow, e.mesh.position, e.patient.mesh.position, 0.5 + 0.35 * beat);
-    stretchBeam(core, e.mesh.position, e.patient.mesh.position, 0.1 + 0.08 * beat);
-    glow.material.opacity = 0.45 + 0.4 * beat;
-    glow.visible = core.visible = true;
+    if (!e.revive || n >= MEDIC_MAX) continue;
+    const { glow, core, ring } = tethers[n++], v = e.revive, beat = 0.5 + 0.5 * Math.sin(state.time * 9);
+    _tetherTo.set(v.x, Math.max(0.3, v.vis.root.position.y), v.z);
+    stretchBeam(glow, e.mesh.position, _tetherTo, 0.7 + 0.45 * beat);
+    stretchBeam(core, e.mesh.position, _tetherTo, 0.14 + 0.1 * beat);
+    glow.material.opacity = 0.5 + 0.4 * beat;
+    ring.position.x = v.x; ring.position.z = v.z;
+    ring.scale.setScalar(5 - 3.2 * Math.min(1, v.t / REVIVE_T)); ring.material.opacity = 0.55 + 0.35 * beat;
+    glow.visible = core.visible = ring.visible = true;
   }
-  for (; n < MEDIC_MAX; n++) tethers[n].glow.visible = tethers[n].core.visible = false;
+  for (; n < MEDIC_MAX; n++) tethers[n].glow.visible = tethers[n].core.visible = tethers[n].ring.visible = false;
 }
 
 // Splitter children: plain fast chasers at mini scale, spawned on the parent's
@@ -3539,7 +3582,7 @@ function startWave(n) {
     // of it (#combo sits mid-screen), and the wave number is already in the HUD.
     if (n % 5 !== 0) flashCombo(`WAVE ${n}`, '#9fe9ff');
   }
-  // Item 44 — medics arrive once the wave has a front line to heal: 60% of the queue left, and
+  // Item 44 — medics arrive once the wave has a front line to follow: 60% of the queue left, and
   // from wave 14 a second at 30%. The single-type mutator waves stay pure.
   state.medicAt = n < 8 || (state.mutator && state.mutator.forceType) ? [] : (n < 14 ? [0.6] : [0.6, 0.3]).map(k => Math.floor(state.toSpawn * k));
   state.nextMutator = null;
@@ -4151,7 +4194,6 @@ function spawnJaggedTracer(from, to) {
 // don't count as damage the player dealt.
 function damageEnemy(enemy, dmg, point, crit, kw, kdist, src) {
   if (enemy.elite === 'SHIELDED' && !crit) dmg *= 0.75;   // flat 25% DR, crits ignore it
-  if (medicOf(enemy)) dmg *= MEDIC_WARD;   // item 44
   if (state.mutator && state.mutator.dmgMul) dmg *= state.mutator.dmgMul;   // BERSERK: everything hits harder
   // Enemy-sourced damage (exploder chains, enemy-vs-enemy blasts) is not the player's hit:
   // it feeds neither the dmgDealt stat, the crosshair hitmark, nor the hit blip. The floating
@@ -4294,6 +4336,7 @@ function killEnemy(enemy, kw, kdist, src) {
     const n = 2 + (Math.random() < 0.5 ? 1 : 0);
     for (let i = 0; i < n; i++) spawnMini(enemy.mesh.position, i, n);
   }
+  if (enemy.type === 'medic') dropRevive(enemy); else offerRevive(enemy);   // item 118
 }
 // ===========================================================================
 // NOVA (ultimate) — kill-charged shockwave. Visuals are persistent meshes
@@ -5040,6 +5083,7 @@ function update(dt) {
     if ((e.type === 'chaser' || e.type === 'splitter') && t - e._cool < CONTACT_CD) e.vis.setState('attack', (t - e._cool) / CONTACT_CD);
   }
   if (detonating.length) detonateExploders();
+  if (spent.length) retireMedics();
   updateBurns(dt);
   // boss health bar
   const boss = enemies.find(e => e.type === 'boss');
@@ -6126,7 +6170,7 @@ window.__probe = {
   get currentWeapon() { return currentWeapon; },
   get reloading()     { return reloading; },
   // --- pooled entities: every live list and its free list, for the leak probes ---
-  // Item 44 — which healing beams are drawn right now.
+  // Items 44, 118 — how many revive beams are drawn right now.
   get tethers() { return tethers.filter(t => t.glow.visible).length; },
   live:  { enemies, particles, tracers, dmgNumbers, shockRings, flashes, gibs,
            trailSegs, waspTrail, rockets, bomblets, grenades, enemyShots, pickups, mortarMarks, dying,

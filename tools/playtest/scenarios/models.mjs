@@ -26,7 +26,7 @@ const STATES = [
   ['mini', 'pursuit', '', 'move'], ['mini', 'contact', 'e._cool = p.state.time - 0.2;', 'attack'],
   ['siegeMini', 'pursuit', '', 'move'], ['siegeMini', 'contact', 'e._cool = p.state.time - 0.2;', 'attack'],
   ['medic', 'alone', 'for (const o of p.enemies) if (o !== e) o.mesh.position.z = 69; e.mesh.position.z = 20;', 'move'],
-  ['medic', 'healing', `p.enemies.find(o => o !== e && o.type === 'chaser').mesh.position.copy(e.mesh.position); e.thinkT = 0;`, 'attack'],
+  ['medic', 'reviving', `return S.spawn('chaser').then(c => { c.mesh.position.copy(e.mesh.position); p.fn.damageEnemy(c, 1e9, null, false, null, 0, 'HARNESS'); S.hold(); });`, 'attack'],
   // The bosses last: each one spawned here re-enters a boss wave (item 104).
   ['boss', 'approach', '', 'idle'], ['boss', 'intro', 'e.introT = 0.25;', 'intro'], ['boss', 'windup', 'e.fireCD = 0.1;', 'windup'],
   ['boss', 'recoil', 'e._shot = p.state.time - 0.1;', 'attack'], ['boss', 'stagger', 'e.staggerT = 0.5; e.phase = 2; e.vis.tint(0xffffff);', 'stagger'],
@@ -60,7 +60,7 @@ export default async function models(ctx) {
       v.reuse(hue, v.base);   // the spawn frame has already run one update: read the slot as handed out
       fresh[kind] ??= look(v);
       S.put(e, 0, 32);
-      set(p, e);
+      await set(p, e);
       await S.frames(3);
       const held = Object.keys(v.clips).filter(k => v.clips[k].getEffectiveWeight() > 0).join('+');
       p.fn.damageEnemy(e, 1e9, null, false, null, 0, 'HARNESS'); S.hold();
