@@ -111,7 +111,7 @@ const lensRuns = LENSES.map((lens) => () =>
     label: `lens:${lens.key}`,
     phase: 'Lenses',
     schema: FINDINGS,
-  }).then((r) => ({ source: lens.key, ...r })),
+  }).then((r) => r && { source: lens.key, ...r }),
 )
 
 // One agent per acceptance criterion: each is told to prove its own bullet false.
@@ -130,17 +130,43 @@ enforces it and can cite the line. Judge nothing outside this one criterion.`, {
     label: `done-when:${i + 1}`,
     phase: 'Lenses',
     schema: FINDINGS,
-  }).then((r) => ({ source: `done-when:${i + 1}`, criterion: c, ...r })),
+  }).then((r) => r && { source: `done-when:${i + 1}`, criterion: c, ...r }),
 )
 
 // Barrier is correct: the adjudicator needs every report at once to dedupe
 // findings that several lenses hit from different angles.
-const reports = (await parallel([...lensRuns, ...criteriaRuns])).filter(Boolean)
+//
+// A dead agent comes back as null (a session limit, a skipped agent, a schema it never met),
+// and that must never read as "looked and found nothing": item 51 shipped unreviewed that
+// way. So every return below carries `status`, and only 'reviewed' is a pass:
+//   did-not-run  nobody reported. There is no review; `confirmed` is absent, not empty.
+//   partial      `missing` names what nobody looked at. The findings are still good.
+//   reviewed     every lens and every criterion reported.
+const settled = await parallel([...lensRuns, ...criteriaRuns])
+const asked = [...LENSES.map((l) => `lens: ${l.key}`), ...criteria.map((c, i) => `done-when ${i + 1}: ${c}`)]
+const reports = settled.filter(Boolean)
+const missing = asked.filter((_, i) => !settled[i])
+const uncovered = [...missing, ...doneWhen.slice(CRITERIA_CAP).map((c) => `done-when (over the agent cap): ${c}`)]
 const raw = reports.flatMap((r) => (r.findings ?? []).map((f) => ({ ...f, source: r.source })))
-log(`${reports.length}/${LENSES.length + criteria.length} reports returned; ${raw.length} raw findings`)
+log(`${reports.length}/${asked.length} reports returned; ${raw.length} raw findings`)
+
+const about = { number: item.number, name: item.name }
+if (reports.length === 0) {
+  log('REVIEW DID NOT RUN: every reviewer agent died')
+  return {
+    status: 'did-not-run', item: about, missing: uncovered,
+    note: 'REVIEW DID NOT RUN. No agent reported, so this diff is unreviewed. This is not a pass: use the solo self-review in SKILL.md step 4.',
+  }
+}
+const status = uncovered.length ? 'partial' : 'reviewed'
+const coverage = uncovered.length
+  ? `PARTIAL REVIEW. Nobody looked at: ${uncovered.join(' | ')}. Self-review those before moving on.`
+  : `Every lens and criterion reported (${asked.length}/${asked.length}).`
+if (uncovered.length) log(coverage)
+const criteriaVerdicts = reports.filter((r) => r.criterion).map((r) => ({ criterion: r.criterion, verdict: r.verdict ?? 'unclear' }))
 
 if (raw.length === 0) {
-  return { item: { number: item.number, name: item.name }, reports, confirmed: [], note: 'no findings raised' }
+  return { status, item: about, missing: uncovered, criteriaVerdicts, confirmed: [], note: `${coverage} No findings raised.` }
 }
 
 phase('Adjudicate')
@@ -202,10 +228,18 @@ ${JSON.stringify(raw, null, 2)}`,
   },
 )
 
+// The adjudicator can die too. Its silence must not turn raw findings into "none confirmed".
+if (!adjudicated) {
+  log(`NOT ADJUDICATED: the adjudicator died; returning all ${raw.length} raw findings`)
+  return {
+    status: 'partial', item: about, missing: [...uncovered, 'adjudication'], criteriaVerdicts, unadjudicated: raw,
+    note: `${coverage} The adjudicator died, so nothing was confirmed or killed. Judge each of the ${raw.length} raw findings yourself.`,
+  }
+}
+
 return {
-  item: { number: item.number, name: item.name },
-  criteriaVerdicts: reports.filter((r) => r.criterion).map((r) => ({ criterion: r.criterion, verdict: r.verdict })),
-  confirmed: adjudicated?.confirmed ?? [],
-  killed: adjudicated?.killed ?? [],
-  playtestFocus: adjudicated?.playtestFocus ?? [],
+  status, item: about, missing: uncovered, criteriaVerdicts, note: coverage,
+  confirmed: adjudicated.confirmed,
+  killed: adjudicated.killed,
+  playtestFocus: adjudicated.playtestFocus ?? [],
 }

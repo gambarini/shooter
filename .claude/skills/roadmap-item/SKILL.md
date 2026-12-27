@@ -123,6 +123,14 @@ Workflow({ scriptPath: ".claude/workflows/roadmap-review.mjs",
            args: { number, name, goal, doneWhen: ["...", "..."] } })
 ```
 
+Read `status` before anything else. An empty list only means something when the review ran:
+
+| `status` | What it means | What to do |
+| --- | --- | --- |
+| `reviewed` | Every lens and criterion reported. | An empty `confirmed` is a clean pass. |
+| `partial` | Something died; `missing` names it. | Use the findings, then self-review what is in `missing`. If that includes `adjudication`, judge `unadjudicated` yourself. |
+| `did-not-run` | No agent reported. | **Not a pass.** Do the solo self-review above on the whole diff. |
+
 Fix every `blocker` and `should-fix` in `confirmed`. Judge the nits. Keep `playtestFocus` —
 it is the list step 5 must cover.
 
