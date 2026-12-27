@@ -133,7 +133,7 @@ async function clickAt(ctx, r) {
 // Item 113 — the touch buttons themselves. NOVA spent its life above the top edge of every
 // phone held sideways, and no check looked. In each size every button must be on screen, be the
 // thing a thumb there hits, and overlap no other; the RAILGUN's is included, so all nine show.
-const PHONES = [['landscape 844x390', 844, 390], ['small landscape 667x375', 667, 375], ['portrait 390x844', 390, 844]];
+const PHONES = [['landscape 844x390', 844, 390], ['small landscape 667x375', 667, 375], ['portrait 390x844', 390, 844], ['small portrait 360x640', 360, 640]];
 async function touchButtons(ctx) {
   for (const [name, width, height] of PHONES) {
     await ctx.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true });
@@ -149,31 +149,31 @@ async function touchButtons(ctx) {
         if (b.r.left < 0 || b.r.top < 0 || b.r.right > innerWidth || b.r.bottom > innerHeight) bad.push(b.id + ' off screen');
         else if (document.elementFromPoint(b.r.x + b.r.width / 2, b.r.y + b.r.height / 2) !== b.e) bad.push(b.id + ' covered');
         if (meet(b.r, cross)) bad.push(b.id + ' over the crosshair');
-        if (innerHeight < 480 && meet(b.r, map)) bad.push(b.id + ' over the minimap');
+        if (meet(b.r, map)) bad.push(b.id + ' over the minimap');
         for (const o of all) if (o.id > b.id && meet(o.r, b.r)) bad.push(b.id + ' on ' + o.id);
       }
-      // Item 114 — and in landscape nothing a thumb rests on, and no other readout, may cover a
+      // Items 114 and 115 — and nothing a thumb rests on, and no other readout, may cover a
       // readout. Measured at the widest each gets: evolved name, full magazine, OVERDRIVE, a boss.
       const hud = [];
-      if (innerHeight < 480) {
+      {
         const $ = id => document.getElementById(id);
         $('weaponname').textContent = "DRAGON'S BREATH"; $('odmul').classList.add('on'); $('bosswrap').style.display = 'block';
         const text = id => { const g = document.createRange(); g.selectNodeContents($(id)); return g.getBoundingClientRect(); };
-        const reads = ['weaponname', 'ammo', 'score', 'wave', 'healthwrap', 'dashwrap', 'ultwrap', 'grenwrap', 'minimap']
+        const reads = ['weaponname', 'ammo', 'score', 'wave', 'healthwrap', 'dashwrap', 'ultwrap', 'grenwrap', 'bosswrap', 'minimap']
           .map(id => ({ id, r: id === 'weaponname' || id === 'ammo' ? text(id) : $(id).getBoundingClientRect() }));
+        if (all.some(b => meet(b.r, $('stickbase').getBoundingClientRect()))) hud.push('a button over the stick');
         const over = [...all, { id: 'stickbase', r: $('stickbase').getBoundingClientRect() }];
         for (const t of reads) {
           if (!t.r.width || t.r.left < 0 || t.r.top < 0 || t.r.right > innerWidth || t.r.bottom > innerHeight) hud.push(t.id + ' not on screen');
           for (const b of over) if (meet(b.r, t.r)) hud.push(b.id + ' over ' + t.id);
           for (const u of reads) if (u.id > t.id && meet(u.r, t.r)) hud.push(t.id + ' on ' + u.id);
-          if (t.id !== 'minimap' && meet($('bosswrap').getBoundingClientRect(), t.r)) hud.push('boss bar on ' + t.id);
         }
         $('odmul').classList.remove('on'); $('bosswrap').style.display = '';
       }
       const n = document.getElementById('ultBtn').getBoundingClientRect();
       return { n: all.length, bad, hud, x: n.x + n.width / 2, y: n.y + n.height / 2 };`);
     ctx.check(`${name}: every touch button is on screen and clear of the rest`, r.n === 9 && !r.bad.length, r.bad.join(', ') || `${r.n} buttons`);
-    if (height < 480) ctx.check(`${name}: no thumb and no readout covers a readout`, !r.hud.length, r.hud.join(', ') || 'all clear');
+    ctx.check(`${name}: no thumb and no readout covers a readout`, !r.hud.length, r.hud.join(', ') || 'all clear');
     if (r.y > 0) {
       await ctx.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: r.x, y: r.y }] });
       await ctx.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
