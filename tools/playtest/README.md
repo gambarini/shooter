@@ -127,9 +127,13 @@ Three things the game itself had to learn, all in `probe` near the input handler
 - **`probe.turbo`** — sub-steps `update(dt)` N times per frame. A wave takes seconds
   instead of a minute. Always 1 for real players, and **forced to 1 for the FPS sample**,
   since extra sim per frame inflates every frame time.
-- Seeded `Math.random`, installed by the harness before any page script runs — no game
-  change. Same `--seed` means the same waves, upgrade cards and mutators, so a failure is
-  reproducible instead of anecdotal.
+- **`probe.seed`** (item 105), set from `--seed` on every reload. Each run's waves, bosses,
+  mutators, timed pickups and upgrade cards are then a function of the seed, which run it is
+  since the reload, and the wave: the same on two builds, however many objects either makes
+  or frames it drew. `Math.random` is seeded too, before any page script, for all the rest
+  (drops, spread, enemy timings, particles), and that half is NOT stable across builds:
+  three.js draws UUIDs from it. A scenario that scripts spawn rolls through `Math.random`
+  (`stage.mjs`, `ab`'s lineup) sets `probe.seed = null` first.
 
 ## Booted means the models have loaded (item 102)
 
@@ -159,8 +163,8 @@ every other FPS check is against one recorded capped.
 ## `mixed`: a crowd that is the same on both builds (item 103)
 
 `swarm` is nearly all chasers, so it cannot price a wave of every type, and a played wave
-cannot be compared across builds at all: three.js draws UUIDs from the seeded `Math.random`,
-so one more object per enemy is a different game under the same `--seed` (item 105).
+cannot be compared frame for frame across builds: `--seed` fixes who spawns (item 105), not where
+they are or what is on fire by the time the sample starts.
 `mixed` stages 26 grunts by kind and count and freezes the sim. `update(dt = 0)` still runs
 in full, so the frame costs what a real one does, but nothing moves, dies or spawns during
 the sample. Serve the old build, pass it with `--url`, and alternate the two. It then kills the

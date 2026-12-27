@@ -11,9 +11,9 @@ const WAVES = [1, 4, 7, 10, 11, 14];
 
 // Frozen time still lets a due spawn through, one per frame, so a whole wave can be read as
 // it was rolled, before anyone moves.
-const RUN = (daily, day, x) => `return (async () => { const p = window.__probe, frames = async n => { for (let i = 0; i < n; i++) await new Promise(r => requestAnimationFrame(r)); };
+const RUN = (daily, day, x, seed = null) => `return (async () => { const p = window.__probe, frames = async n => { for (let i = 0; i < n; i++) await new Promise(r => requestAnimationFrame(r)); };
   p.driven = true; p.turbo = 1; p.fixedDt = 0;
-  p.fn.startGame(${daily}); ${day ? `p.state.daily = '${day}';` : ''}
+  ${seed === 'keep' ? '' : `p.seed = ${seed};`} p.fn.startGame(${daily}); ${day ? `p.state.daily = '${day}';` : ''}
   for (let i = 0; i < ${Math.abs(x)}; i++) Math.random();
   const waves = [], cards = [];
   for (const n of ${JSON.stringify(WAVES)}) {
@@ -32,7 +32,7 @@ const RUN = (daily, day, x) => `return (async () => { const p = window.__probe, 
   p.fixedDt = null; p.fn.gameOver(); return out; })();`;
 
 export default async function daily(ctx) {
-  const run = (d, day, x) => ctx.eval(RUN(d, day, x), { awaitPromise: true });
+  const run = (...a) => ctx.eval(RUN(...a), { awaitPromise: true });
   const same = (a, b) => show([a.waves, a.cards]) === show([b.waves, b.cards]);
   const a = await run(true, '2026-12-27', 3), b = await run(true, '2026-12-27', -21);
   const at = a.waves.findIndex((w, i) => w !== b.waves[i]);
@@ -43,6 +43,12 @@ export default async function daily(ctx) {
   ctx.check('daily: another day is another run', !same(a, c) && a.cards.join() !== c.cards.join(), c.cards[0]);
   const n1 = await run(false, '', 3), n2 = await run(false, '', -21);
   ctx.check('daily: normal runs stay random', !same(n1, n2) && !same(n1, a) && n1.day === null && !n1.tag, n1.cards[0]);
+
+  // Item 105 — the harness's own seed: the same streams, so what else drew from Math.random
+  // (three.js does, for every object made) cannot turn one --seed into two different games.
+  const s1 = await run(false, '', 3, 7), s2 = await run(false, '', -21, 'keep'), s3 = await run(false, '', -21, 7), s4 = await run(false, '', 3, 8);
+  ctx.check('seed: one seed is one game, although Math.random has moved on', same(s1, s3) && s1.day === null, s1.waves[2].slice(0, 160));
+  ctx.check('seed: the next run under it, and another seed, are other games', !same(s1, s2) && !same(s1, s4), s2.cards[0]);
 
   // ------------------------------------------------------------------ the button and the mode
   const today = new Date().toISOString().slice(0, 10);

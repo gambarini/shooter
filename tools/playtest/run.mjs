@@ -146,6 +146,7 @@ const ctx = {
     await cdp.send('Page.navigate', { url: ctx.url });
     await ctx.waitFor(BOOTED, { timeout: 30_000, label: 'reboot' });
     await cdp.eval(readFileSync(join(HERE, 'bot.js'), 'utf8') + '\nreturn true;');
+    await cdp.eval(`window.__probe.seed = ${cfg.seed}; return true;`);   // an older build ignores it
   },
   // Put the page back into the only state a scenario is entitled to assume: a freshly
   // booted document at the title card, with the bot injected and stopped, no run in
@@ -228,9 +229,9 @@ try {
     pageErrors.push(`request failed (${p.type}): ${p.errorText} ${url}`);
   });
 
-  // 4. seed Math.random before any page script runs. No game change needed, and it
-  //    makes wave composition, upgrade cards and mutator rolls repeatable — so a
-  //    failure is reproducible with the same --seed instead of "it happened once".
+  // 4. seed Math.random before any page script runs: drops, spread, particles, and on a
+  //    build older than item 105 everything else. The rolls that shape a run (waves, cards,
+  //    mutators) have their own streams, seeded by `__probe.seed` in ctx.reload().
   await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `
     (() => { let s = ${cfg.seed} >>> 0;
       Math.random = () => { s = s + 0x6D2B79F5 | 0;

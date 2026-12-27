@@ -16,6 +16,7 @@
 //   frames(n)              let n frozen frames pass
 export const STAGE = wave => `return (async () => { const p = window.__probe;
   const NO = 0.99, YES = 0;
+  p.seed = null;                       // rolls come from Math.random, scripted below (item 105)
   let s0 = 0x2f6b1d3, script = [];
   const rnd = () => { s0 = s0 + 0x6D2B79F5 | 0; let t = Math.imul(s0 ^ s0 >>> 15, 1 | s0);
     t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };

@@ -1823,7 +1823,7 @@ if (isTouch) document.body.classList.add('touch');
 // `driven` means "an automated driver holds the controls": firing stops requiring
 // pointer lock (synthetic play never gets it) and the blur/visibility/unlock auto-pauses
 // stand down, since an unattended run must not pause itself into a hang.
-const probe = { turbo: 1, driven: false, fixedDt: null };
+const probe = { turbo: 1, driven: false, fixedDt: null, seed: null, runs: 0 };
 
 const keys = {};
 let pointerLocked = false;
@@ -1915,7 +1915,10 @@ function hashSeed(str) {   // FNV-1a
   return h >>> 0;
 }
 const utcDay = () => new Date().toISOString().slice(0, 10);
-const roll = (kind, key) => state.daily ? mulberry32(hashSeed(`${state.daily}|${kind}|${key}`)) : Math.random;
+// Item 105 — the harness seeds a normal run the same way. Seeding Math.random was not enough:
+// three.js draws every UUID from it, so one more object per enemy was a different game.
+const runSeed = () => state.daily || (probe.seed === null ? '' : `probe ${probe.seed}.${probe.runs}`);
+const roll = (kind, key) => { const s = runSeed(); return s ? mulberry32(hashSeed(`${s}|${kind}|${key}`)) : Math.random; };
 
 // ===========================================================================
 // Weapons
@@ -5967,6 +5970,7 @@ function startGame(daily = false) {
   initAudio();
   if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
   resetGame();
+  probe.runs++;                      // item 105: a restart under one harness seed is another run
   if (daily) setDaily(utcDay());
   fetchRunToken();   // item 39: grab a fresh submit token for this run (fire-and-forget)
   overlay.classList.add('hidden');
@@ -6097,6 +6101,11 @@ window.__probe = {
   // sim so a frame can be photographed twice and be the same picture (see animate()).
   get fixedDt()  { return probe.fixedDt; },
   set fixedDt(v) { probe.fixedDt = v === null ? null : Math.max(0, Math.min(0.05, +v || 0)); },
+  // Item 105 — null = a player's game. A number makes each run's waves, bosses, mutators, timed
+  // pickups and cards a function of (seed, which run since it was set, wave), whatever else has
+  // drawn from Math.random. Set it back to null to script those rolls through Math.random.
+  get seed()     { return probe.seed; },
+  set seed(v)    { probe.seed = v === null ? null : +v || 0; probe.runs = 0; },
   // --- live game objects ---
   state, player, scene, renderer, camera, settings, weapons, enemies,
   // Item 82 — the live pillar list. `obstacles` is rebuilt (in place) every wave, so the
