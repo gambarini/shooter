@@ -132,7 +132,7 @@ async function clickAt(ctx, r) {
 
 // Item 113 — the touch buttons themselves. NOVA spent its life above the top edge of every
 // phone held sideways, and no check looked. In each size every button must be on screen, be the
-// thing a thumb there hits, and overlap no other; the RAILGUN's is included, so all nine show.
+// thing a thumb there hits, and overlap no other; the RAILGUN's is included, so all eight show.
 const PHONES = [['landscape 844x390', 844, 390], ['small landscape 667x375', 667, 375], ['portrait 390x844', 390, 844], ['small portrait 360x640', 360, 640]];
 async function touchButtons(ctx) {
   for (const [name, width, height] of PHONES) {
@@ -172,7 +172,7 @@ async function touchButtons(ctx) {
       }
       const n = document.getElementById('ultBtn').getBoundingClientRect();
       return { n: all.length, bad, hud, x: n.x + n.width / 2, y: n.y + n.height / 2 };`);
-    ctx.check(`${name}: every touch button is on screen and clear of the rest`, r.n === 9 && !r.bad.length, r.bad.join(', ') || `${r.n} buttons`);
+    ctx.check(`${name}: every touch button is on screen and clear of the rest`, r.n === 8 && !r.bad.length, r.bad.join(', ') || `${r.n} buttons`);
     ctx.check(`${name}: no thumb and no readout covers a readout`, !r.hud.length, r.hud.join(', ') || 'all clear');
     if (r.y > 0) {
       await ctx.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: r.x, y: r.y }] });

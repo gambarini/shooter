@@ -19,7 +19,6 @@ dependencies, no bundler: the entire game is one `index.html`.
 | `Q` | Dash |
 | `E` | Nova (screen-clearing burst) |
 | `G` | Plasma grenade (sticks, then explodes) |
-| `F` | Bank the combo bonus (any hit loses what you have not banked) |
 | `Space` | Jump |
 | `R` | Reload |
 | `Esc` / `P` | Pause |

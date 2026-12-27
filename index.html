@@ -74,17 +74,6 @@
   #combo { position:absolute; top:50%; left:50%; transform:translate(-50%,-130px);
            font-size:26px; font-weight:800; color:#ffd27a; text-shadow:0 0 16px #ffae3a;
            opacity:0; transition:opacity .2s; text-align:center; }
-  /* Item 48 — the unbanked pool, under the combo line. --heat (0..1) is how big it has got. */
-  #pool { position:absolute; top:50%; left:50%; transform:translate(-50%,-94px); padding:4px 12px; border-radius:8px;
-          font-size:14px; font-weight:800; letter-spacing:1px; color:#ffe9a8; white-space:nowrap; opacity:0; --heat:0;
-          border:calc(1px + 2px * var(--heat)) solid rgba(255,190,60,calc(.45 + .55 * var(--heat)));
-          box-shadow:0 0 calc(6px + 26px * var(--heat)) rgba(255,174,58,calc(.35 + .5 * var(--heat))); }
-  #pool.on { opacity:1; animation:poolPulse 1s ease-in-out infinite; }
-  #pool.lost { color:#ff5a6a; border-color:#ff2030; box-shadow:0 0 26px #ff2030; animation:poolShatter .7s ease-out forwards; }
-  @keyframes poolPulse { 50% { transform:translate(-50%,-94px) scale(calc(1.02 + .08 * var(--heat))); } }
-  @keyframes poolShatter { 0% { opacity:1; transform:translate(-50%,-94px) scale(1.25); }
-                           20% { transform:translate(calc(-50% - 7px),-92px) rotate(-3deg); } 35% { transform:translate(calc(-50% + 7px),-94px) rotate(3deg); }
-                           100% { opacity:0; transform:translate(-50%,-52px) scale(.8) rotate(5deg); letter-spacing:9px; } }
   #pickuptip { position:absolute; top:50%; left:50%; transform:translate(-50%,90px);
            font-size:15px; font-weight:700; opacity:0; transition:opacity .3s; text-shadow:0 0 10px currentColor;}
 
@@ -440,14 +429,13 @@
   #fireBtn { bottom:84px; right:20px; width:110px; height:110px; font-size:15px; letter-spacing:1px;
              border-color:rgba(255,46,136,.6); background:rgba(60,0,30,.4); color:#ffd0e2; }
   #jumpBtn { bottom:200px; right:20px; width:70px; height:70px; font-size:13px; }
-  #reloadBtn, #swapBtn, #dashBtn, #grenBtn, #railBtn, #ultBtn, #bankBtn { width:60px; height:60px; font-size:12px; }
+  #reloadBtn, #swapBtn, #dashBtn, #grenBtn, #railBtn, #ultBtn { width:60px; height:60px; font-size:12px; }
   #reloadBtn { bottom:84px; right:155px; }
   #swapBtn { bottom:152px; right:155px; }
   #railBtn { bottom:220px; right:155px; border-color:rgba(176,107,255,.7); background:rgba(36,0,60,.4); color:#e6d4ff; }
   #grenBtn { bottom:206px; right:92px; font-size:11px; }
   #dashBtn { bottom:276px; right:20px; }
   #ultBtn { bottom:276px; right:88px; border-color:rgba(255,46,136,.6); background:rgba(60,0,30,.4); color:#ffd0e2; }
-  #bankBtn { bottom:228px; right:218px; border-color:rgba(255,190,60,.7); background:rgba(60,36,0,.4); color:#ffe9a8; }
 
   /* Items 114 and 115 — the readouts the thumbs covered. Ammo goes under the minimap, without the
      slot row (its digits are keys, and the name says the same); the three charge bars go between
@@ -481,7 +469,6 @@
     #grenBtn   { bottom:100px; right:262px; }
     #railBtn   { bottom:100px; right:330px; }
     #ultBtn    { bottom:172px; right:192px; }
-    #bankBtn   { bottom:172px; right:256px; }
     body.touch #ammowrap { top:20px; }
     body.touch #bosswrap { width:min(340px, calc(100vw - 392px)); }   /* clear of the map at 667 wide */
   }
@@ -582,7 +569,6 @@
   <div class="panel" id="score">SCORE<b>0</b><i id="odmul">&#9889; &times;1.5</i></div>
   <div class="panel" id="wave">WAVE<b>1</b><i id="dailytag"></i></div>
   <div id="combo">COMBO x2</div>
-  <div id="pool"></div>
   <div id="pickuptip"></div>
   <div id="odbanner"><div id="od-name">&#9889; OVERDRIVE</div><div id="od-sub"></div></div>
   <canvas id="minimap" width="160" height="160"></canvas>
@@ -611,7 +597,6 @@
   <div class="tbtn" id="dashBtn">DASH</div>
   <div class="tbtn" id="ultBtn">NOVA</div>
   <div class="tbtn" id="grenBtn">GREN</div>
-  <div class="tbtn" id="bankBtn">BANK</div>
   <div class="tbtn" id="reloadBtn">RELOAD</div>
   <div class="tbtn" id="swapBtn">SWAP</div>
   <div class="tbtn rail-only" id="railBtn">RAIL</div>
@@ -655,7 +640,6 @@
           <div class="key"><b>Q</b> Dash</div>
           <div class="key"><b>E</b> Nova</div>
           <div class="key"><b>G</b> Grenade</div>
-          <div class="key"><b>F</b> Bank combo</div>
           <div class="key"><b>SPACE</b> Jump</div>
           <div class="key"><b>R</b> Reload</div>
           <div class="key"><b>ESC / P</b> Pause</div>
@@ -1712,10 +1696,6 @@ function stopTone(tone) {
 const sfx = {
   railgun: () => { beep({ freq: 1400, slideTo: 60, type: 'sawtooth', dur: 0.22, vol: 0.2 });
                    beep({ freq: 75, slideTo: 32, type: 'sine', dur: 0.35, vol: 0.28 }); noiseBurst(0.2, 0.26); },
-  bank: () => beep({ freq: 660, slideTo: 1320, type: 'triangle', dur: 0.16, vol: 0.13 }),
-  tally: p => beep({ freq: 500 + 1100 * p, type: 'square', dur: 0.03, vol: 0.06 }),
-  jackpot: () => [784, 988, 1175, 1568].forEach((f, i) => beep({ freq: f, type: 'triangle', dur: 0.2, vol: 0.13, delay: i * 0.07 })),
-  forfeit: () => { beep({ freq: 700, slideTo: 90, type: 'sawtooth', dur: 0.4, vol: 0.14 }); noiseBurst(0.16, 0.12); },
   throw: () => beep({ freq: 260, slideTo: 620, type: 'triangle', dur: 0.14, vol: 0.12 }),
   grenadeReady: () => beep({ freq: 880, slideTo: 1180, type: 'sine', dur: 0.1, vol: 0.06 }),
   fuse: p => beep({ freq: 620 + 900 * p, type: 'square', dur: 0.045, vol: 0.09 }),
@@ -1830,7 +1810,7 @@ const keys = {};
 let pointerLocked = false;
 let mouseDown = false;
 
-let wantDash = false, wantUlt = false, wantGrenade = false, wantBank = false;
+let wantDash = false, wantUlt = false, wantGrenade = false;
 document.addEventListener('keydown', e => {
   // Let text fields (the handle input) receive keys — otherwise typing would
   // trigger reload/pause/weapon-swap and Space would be preventDefault'd away.
@@ -1847,7 +1827,6 @@ document.addEventListener('keydown', e => {
   if (e.code === 'KeyR') reload();
   if (e.code === 'KeyQ') wantDash = true;
   if (e.code === 'KeyE' && state.running && !state.paused) wantUlt = true;
-  if (e.code === 'KeyF' && !e.repeat && state.running && !state.paused) wantBank = true;
   if (e.code === 'KeyG' && !e.repeat && state.running && !state.paused) wantGrenade = true;
   if (e.code === 'Digit1') selectWeapon(0);
   if (e.code === 'Digit2') selectWeapon(1);
@@ -3512,7 +3491,6 @@ function spawnRandomPickup(forceType) {
 const state = { running: false, paused: false, choosing: false, rerolled: false, score: 0, wave: 0, toSpawn: 0, spawnTimer: 0,
                 combo: 1, comboTimer: 0, betweenWaves: 0, pickupTimer: 8, shake: 0, time: 0, slowmo: 0, ult: 0, mutator: null,
                 charge: 0,   // item 40: RAILGUN charge, 0..1. Written only by setCharge()
-                pool: 0, tally: 0,   // item 48: unbanked points; banked points the HUD is still counting up
                 grenadeCD: 0,   // item 46: seconds until G throws again
                 medicAt: [],   // item 44: the values of toSpawn at which a MEDIC takes the spawn
                 daily: null, pickupN: 0,   // item 43: the UTC day of a daily run, else null; pickups dropped so far
@@ -3522,7 +3500,7 @@ const state = { running: false, paused: false, choosing: false, rerolled: false,
                 // t = 0 reset diff reports it by name if resetGame ever forgets it.
                 nextMutator: null,
                 lastHitBy: null, upgrades: [], waveClean: false,
-                stats: { shots: 0, hits: 0, crits: 0, kills: 0, bestCombo: 1, style: 0, dmgDealt: 0, dmgTaken: 0, lost: 0, wkills: {} } };
+                stats: { shots: 0, hits: 0, crits: 0, kills: 0, bestCombo: 1, style: 0, dmgDealt: 0, dmgTaken: 0, wkills: {} } };
 
 // Challenge waves: every 7th wave rolls one mutator, announced with a banner and
 // reverted the moment the wave clears (and on gameOver/resetGame — never leaks).
@@ -3647,7 +3625,6 @@ const ui = {
   ammo: document.getElementById('ammo'),
   weaponName: document.getElementById('weaponname'),
   combo: document.getElementById('combo'),
-  pool: document.getElementById('pool'),
   flash: document.getElementById('damageflash'),
   lowhp: document.getElementById('lowhp'),
   hitmark: document.getElementById('hitmark'),
@@ -3670,49 +3647,12 @@ const ui = {
   odBanner: document.getElementById('odbanner'),
   odSub: document.getElementById('od-sub'),
 };
-function updateScoreUI() { ui.score.textContent = state.score - Math.round(state.tally); }
+function updateScoreUI() { ui.score.textContent = state.score; }
 
-// Item 48 — combo banking. Every kill also pays into state.pool: a share of its score that
-// grows with the combo. F moves the pool into the score, any hit loses it. The money moves in
-// one step; state.tally is only what the counter on screen has yet to count up.
-const POOL_SHARE = 0.25, POOL_COMBO_CAP = 16, JACKPOT = 500, TALLY_T = 0.7;
-let tallyRate = 0, tallyBlip = 0;
-function updatePoolUI() {
-  ui.pool.classList.remove('lost');
-  ui.pool.classList.toggle('on', state.pool > 0);
-  if (!state.pool) return;
-  ui.pool.textContent = `${isTouch ? 'BANK' : 'BANK [F]'}  +${state.pool}`;
-  ui.pool.style.setProperty('--heat', Math.min(1, Math.max(0, Math.log10(state.pool) - 2) / 2.5).toFixed(2));   // 100 → 30,000
-}
-function growPool(gained) {
-  state.pool += Math.round(gained * Math.min(POOL_COMBO_CAP, state.combo) * POOL_SHARE);
-  updatePoolUI();
-}
-function bankPool() {
-  const n = state.pool;
-  if (!n) { sfx.empty(); return; }
-  state.pool = 0; state.score += n;
-  state.tally += n; tallyRate = state.tally / TALLY_T; tallyBlip = 0;
-  updatePoolUI(); updateScoreUI();
-  if (n >= JACKPOT) { sfx.jackpot(); flashCombo(`JACKPOT  +${n}`, '#ffe23a'); }
-  else { sfx.bank(); flashCombo(`BANKED  +${n}`, '#ffd27a'); }
-}
-function forfeitPool() {
-  if (!state.pool) return;
-  state.stats.lost += state.pool;
-  ui.pool.textContent = `LOST  ${state.pool}`;
-  state.pool = 0;
-  ui.pool.classList.remove('on', 'lost'); void ui.pool.offsetWidth; ui.pool.classList.add('lost');
-  sfx.forfeit();
-}
-function updateBank(dt) {
-  if (wantBank) { wantBank = false; bankPool(); }
-  if (state.tally <= 0) return;
-  state.tally = Math.max(0, state.tally - tallyRate * dt);
-  tallyBlip -= dt;
-  if (tallyBlip <= 0) { tallyBlip = 0.05; sfx.tally(1 - state.tally / (tallyRate * TALLY_T)); }
-  updateScoreUI();
-}
+// Items 48, 119 — a long combo pays better per kill as well as counting for more: +25% for every
+// step of it, up to 16 (x5). It used to go into a pool the player had to bank with a key.
+const COMBO_BONUS = 0.25, COMBO_BONUS_CAP = 16;
+const comboBonus = () => 1 + COMBO_BONUS * Math.min(COMBO_BONUS_CAP, state.combo);
 // Item 47 — OVERDRIVE HUD. The badge is persistent because the multiplier climbs every
 // wave; the banner is a one-shot announce with the same lifecycle as the boss title card,
 // including the hard cut for teardown so a restart cannot leave it glowing over wave 1.
@@ -4276,8 +4216,7 @@ function killEnemy(enemy, kw, kdist, src) {
   // Item 47: OVERDRIVE's multiplier stacks multiplicatively with the mutator's scoreMul,
   // so wave 21 under BERSERK pays combo x 2 x odScoreMul.
   const odm = odScoreMul(state.wave);
-  const gained = Math.round((isBoss ? 1000 : (enemy.scoreVal || 100)) * state.combo * (state.mutator ? state.mutator.scoreMul || 1 : 1) * odm); state.score += gained;
-  growPool(gained);
+  const gained = Math.round((isBoss ? 1000 : (enemy.scoreVal || 100)) * state.combo * comboBonus() * (state.mutator ? state.mutator.scoreMul || 1 : 1) * odm); state.score += gained;
   // Style bonuses — flat additions, only on direct player hits (kw is null for splash/chain).
   if (kw) {
     const styles = [];
@@ -5143,7 +5082,6 @@ function update(dt) {
 
   updateBomblets(dt);
   updateGrenades(dt);
-  updateBank(dt);
 
   // ----- enemy shots -----
   for (let i = enemyShots.length - 1; i >= 0; i--) {
@@ -5305,7 +5243,6 @@ function damagePlayer(amt, src, by) {
   if (src) showDamageDir(src.x, src.z);
   state.shake = Math.min(0.5, state.shake + 0.25);
   state.combo = 1; state.comboTimer = 0;
-  forfeitPool();   // item 48
   if (player.hp <= 0) { player.hp = 0; updateHealthUI(); gameOver(); }
 }
 
@@ -5519,7 +5456,6 @@ if (isTouch) {
   document.getElementById('jumpBtn').addEventListener('touchstart', e => { e.preventDefault(); touchJump = true; }, { passive: false });
   document.getElementById('dashBtn').addEventListener('touchstart', e => { e.preventDefault(); wantDash = true; }, { passive: false });
   document.getElementById('ultBtn').addEventListener('touchstart', e => { e.preventDefault(); wantUlt = true; }, { passive: false });
-  document.getElementById('bankBtn').addEventListener('touchstart', e => { e.preventDefault(); wantBank = true; }, { passive: false });
   document.getElementById('grenBtn').addEventListener('touchstart', e => { e.preventDefault(); wantGrenade = true; }, { passive: false });
   document.getElementById('reloadBtn').addEventListener('touchstart', e => { e.preventDefault(); reload(); }, { passive: false });
   document.getElementById('railBtn').addEventListener('touchstart', e => { e.preventDefault(); selectWeapon(3); }, { passive: false });
@@ -5957,7 +5893,6 @@ function resetGame() {
   gun.position.set(0, 0, 0); gun.rotation.set(0, 0, 0);
   clearTimeout(clipFlashTO); ui.ammo.classList.remove('clip');
 
-  state.pool = 0; state.tally = 0; wantBank = false; updatePoolUI();   // item 48
   state.score = 0; state.wave = 0; state.combo = 1; state.comboTimer = 0;
   state.toSpawn = 0; state.betweenWaves = 0; state.pickupTimer = 8; state.shake = 0;
   state.time = 0; state.slowmo = 0; state.choosing = false; state.rerolled = false; state.mutator = null;   // a bare null on purpose: setMood(1, true) and updateWeaponUI() below do the rest
@@ -5977,7 +5912,7 @@ function resetGame() {
   // Item 41: drop any medal toast (and anything still queued behind it) hard, and settle
   // the blast tally — a restart taken mid-explosion must not carry either into wave 1.
   hideMedalToast(true); blastKills = 0; blastCounting = false;
-  state.stats = { shots: 0, hits: 0, crits: 0, kills: 0, bestCombo: 1, style: 0, dmgDealt: 0, dmgTaken: 0, lost: 0, wkills: {} };
+  state.stats = { shots: 0, hits: 0, crits: 0, kills: 0, bestCombo: 1, style: 0, dmgDealt: 0, dmgTaken: 0, wkills: {} };
   lowHp = false; heartbeatT = 0; ui.lowhp.style.opacity = 0;
   // Item 27 overlays — clear speed lines, enrage glitch, and any lingering damage arcs.
   document.body.classList.remove('slowmo'); slowmoOn = false;
@@ -6024,7 +5959,6 @@ function startGame(daily = false) {
 }
 function gameOver() {
   state.running = false; state.paused = false; releaseTrigger();
-  forfeitPool(); state.tally = 0; updateScoreUI();   // item 48: unbanked is lost, banked is in the score already
   state.mutator = null;   // death mid-mutator must not leak into the next run; the mood stays up behind the death card
   hideBossCard(true);     // dying mid-intro must not leave the card glowing behind the death card
   hideOverdriveBanner(true);   // item 47: same, for an OVERDRIVE announce still on screen
@@ -6044,8 +5978,7 @@ function gameOver() {
     `<div class="stat"><b>${Math.round(st.dmgDealt)}</b>DMG DEALT</div>` +
     `<div class="stat"><b>${Math.round(st.dmgTaken)}</b>DMG TAKEN</div>` +
     `<div class="stat"><b>${st.style}</b>STYLE PTS</div>` +
-    `<div class="stat"><b class="txt">${fav}</b>FAV WEAPON</div>` +
-    (st.lost ? `<div class="stat"><b>${st.lost}</b>LOST UNBANKED</div>` : '');
+    `<div class="stat"><b class="txt">${fav}</b>FAV WEAPON</div>`;
   const ups = document.getElementById('overUps');
   ups.innerHTML = state.upgrades.map(u => `<span class="chip ${u.rarity}">${u.name}</span>`).join('');
   ups.style.display = state.upgrades.length ? 'flex' : 'none';

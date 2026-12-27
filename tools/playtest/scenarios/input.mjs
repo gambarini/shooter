@@ -1,10 +1,17 @@
-// Held fire, at the two moments nobody is looking at it (item 112): a gun with nothing left to
+// What a kill pays, first (item 119): the combo bonus is in the score the moment it is earned.
+// Then held fire, at the two moments nobody is looking at it (item 112): a gun with nothing left to
 // fire must click at its own rate, not once a frame, and a touch the system takes away must let
 // go of the trigger. The click is counted at the audio graph, since a sound leaves no other trace.
 
 const show = s => JSON.stringify(s);
 
 export default async function input(ctx) {
+  const pay = await ctx.eval(`return (async () => { const p = window.__probe, frame = () => new Promise(r => requestAnimationFrame(r)); p.driven = true; p.turbo = 1; p.fixedDt = 0; p.fn.startGame(); p.state.pickupTimer = 1e9;
+    const rows = []; for (const c of [1, 4, 9, 40]) { p.state.toSpawn = 1; p.state.spawnTimer = 0; await frame(); await frame(); const e = p.enemies[0]; p.state.toSpawn = 1; p.state.spawnTimer = 1e9; p.state.combo = c;
+      const s = p.state.score; p.fn.damageEnemy(e, 1e9, null, false, null, 0, 'HARNESS'); rows.push([p.state.combo, e.scoreVal, p.state.score - s, +document.querySelector('#score b').textContent === p.state.score]); }
+    p.fixedDt = null; return rows; })();`, { awaitPromise: true });
+  ctx.check('score: a kill pays its combo, plus a quarter more per step up to 16, at once',
+            pay.length === 4 && pay.every(([c, base, got, hud]) => hud && got === Math.round(base * c * (1 + 0.25 * Math.min(16, c)))), show(pay));
   const dry = await ctx.eval(`return (async () => { const p = window.__probe; p.driven = true;
     let n = 0; const make = AudioContext.prototype.createOscillator; AudioContext.prototype.createOscillator = function () { n++; return make.call(this); };
     p.fn.startGame(); p.state.toSpawn = 1; p.state.spawnTimer = 1e9; p.state.pickupTimer = 1e9;
