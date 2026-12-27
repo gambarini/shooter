@@ -49,7 +49,7 @@ const rng = seed => { let s = seed >>> 0; return () => {
 // where the resume is guaranteed. Note that Escape and KeyP would now LAND: since item 78
 // `probe.setKey` dispatches the real event, so this list is the only thing keeping them out.
 const MONKEY_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft',
-                     'KeyR', 'KeyQ', 'KeyE', 'KeyG', 'Digit1', 'Digit2', 'Digit3'];
+                     'KeyR', 'KeyQ', 'KeyE', 'KeyG', 'KeyF', 'Digit1', 'Digit2', 'Digit3'];
 
 // One press, one `setKey` — it is a real KeyboardEvent since item 78, so the monkey is a
 // test of the keydown handlers and not a bypass of them. This file used to carry its own
