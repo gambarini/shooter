@@ -1,0 +1,31 @@
+// Held fire, at the two moments nobody is looking at it (item 112): a gun with nothing left to
+// fire must click at its own rate, not once a frame, and a touch the system takes away must let
+// go of the trigger. The click is counted at the audio graph, since a sound leaves no other trace.
+
+const show = s => JSON.stringify(s);
+
+export default async function input(ctx) {
+  const dry = await ctx.eval(`return (async () => { const p = window.__probe; p.driven = true;
+    let n = 0; const make = AudioContext.prototype.createOscillator; AudioContext.prototype.createOscillator = function () { n++; return make.call(this); };
+    p.fn.startGame(); p.state.toSpawn = 1; p.state.spawnTimer = 1e9; p.state.pickupTimer = 1e9;
+    const out = {}, wait = ms => new Promise(r => setTimeout(r, ms)); await wait(700);
+    for (const i of [1, 2]) { p.fn.selectWeapon(i); const w = p.weapons[i]; w.mag = 0; w.reserve = 0; const n0 = n, t0 = p.state.time; p.setFire(true); await wait(1800); p.setFire(false);
+      out[w.name] = { clicks: n - n0, most: Math.ceil((p.state.time - t0) / w.fireRate) + 1 }; }
+    p.fn.selectWeapon(1); const w = p.weapons[1]; w.mag = 0; w.reserve = 5; p.setFire(true); await wait(1000); out.reloads = p.reloading; p.setFire(false);
+    AudioContext.prototype.createOscillator = make; return out; })();`, { awaitPromise: true });
+  ctx.check('input: a dry gun clicks at its fire rate while the trigger is held',
+            ['SHOTGUN', 'ROCKET'].every(k => dry[k].clicks >= 2 && dry[k].clicks <= dry[k].most), show(dry));
+  ctx.check('input: an empty mag with rounds in reserve still reloads itself', dry.reloads, show(dry));
+
+  await ctx.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  await ctx.reload();
+  await ctx.eval(`const p = window.__probe; p.driven = true; p.fn.startGame(); p.state.toSpawn = 1; p.state.spawnTimer = 1e9; return true;`);
+  const at = await ctx.eval(`const r = document.getElementById('fireBtn').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 };`);
+  const mag = `window.__probe.weapons[0].mag`;
+  await ctx.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+  await ctx.waitFor(`${mag} < 28`, { timeout: 5000, poll: 30, label: 'FIRE to fire' }).catch(() => {});
+  await ctx.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+  const r = await ctx.eval(`return (async () => { const wait = ms => new Promise(r => setTimeout(r, ms)); await wait(150); const a = ${mag}; await wait(400); return [a, ${mag}]; })();`, { awaitPromise: true });
+  ctx.check('input: a cancelled touch stops firing', r[0] < 30 && r[1] === r[0], show(r));
+  await ctx.send('Emulation.setTouchEmulationEnabled', { enabled: false, maxTouchPoints: 1 });
+}

@@ -61,6 +61,7 @@ Before believing any FPS number:
 | **the MEDIC** (item 44) | a heal or a ward that outlives its medic, a beam left on screen by a death, a wave clear or a restart, a medic that lets you walk up to it |
 | **the plasma grenade** (item 46) | one that does not stick, or loses the enemy it rides; a cooldown that can be beaten; a live fuse that survives a restart |
 | **combo banking** (item 48) | points banked twice or lost in the move, a hit that spares the pool, a pool carried into the next run |
+| **held fire** (item 112) | an empty gun clicking every frame, a cancelled touch that leaves FIRE held down |
 | **the sparks of a mass kill are one draw call** (item 111) | a per-particle mesh, which stalls the frame a NOVA lands |
 | **fresh-page precondition, per scenario** | a scenario that starts from the last one's leftovers instead of its own setup (item 73) |
 | **visual A/B vs a git ref** (opt-in) | a "purely cosmetic" refactor that moved the frame — a MAD score per camera pose against an older build, with the worst tile named — including an enemy lineup (item 101) holding every type, both bosses, the elites and minis in their telegraph states |
@@ -232,7 +233,7 @@ re-record it with `--save-baseline` rather than loosening the 0.8 tolerance.
     make playtest ARGS="--keep-open"          leave Chrome up to poke at a failure
     make playtest ARGS="--seed 7"             a different, still reproducible run
     make playtest ARGS="--waves 6 --turbo 8"  a longer soak
-    make playtest ARGS="--scenario perf"      one scenario (default: soak,chaos,perf,boss,medals,arena,layout,models,blast,rail,evolve,daily,medic,grenade,bank)
+    make playtest ARGS="--scenario perf"      one scenario (default: soak,chaos,perf,boss,medals,arena,layout,models,blast,rail,evolve,daily,medic,grenade,bank,input)
     make playtest ARGS="--scenario ab --baseline v0.21.5"   diff the frame against a git ref
     make playtest ARGS="--scenario ab --save-poses"        write every pose even on a pass
     make playtest ARGS="--save-baseline"      record this machine's perf numbers
@@ -282,6 +283,7 @@ would also wipe the medals, best score and name saved in the profile you kept.
     scenarios/medic.mjs  the MEDIC: patient, heal, ward, flight, and the beam's lifetime (item 44)
     scenarios/grenade.mjs the grenade: arc, sticking, fuse, splash, cooldown, touch button (item 46)
     scenarios/bank.mjs   combo banking: the pool's arithmetic, the bank key, forfeits, the recap (item 48)
+    scenarios/input.mjs  held fire: the dry click's rate, and a cancelled touch (item 112)
     stage.mjs          a frozen arena to put chosen enemies on, for the last three (item 103)
 
 A check that needs something an earlier check just proved must not assume it (item 98). If the

@@ -3805,7 +3805,7 @@ function fireWeapon() {
   const w = W();
   const now = state.time;
   if (reloading || now - lastShot < w.fireRate * mods.fireRate) return;
-  if (w.mag <= 0) { sfx.empty(); reload(); return; }
+  if (w.mag <= 0) { lastShot = now; sfx.empty(); reload(); return; }   // item 112: one click per shot, not per frame
   spendShot(w);
 
   const origin = camera.getWorldPosition(new THREE.Vector3());
@@ -5397,7 +5397,8 @@ const STICK_R = 65;
 if (isTouch) {
   const fb = document.getElementById('fireBtn');
   fb.addEventListener('touchstart', e => { e.preventDefault(); touchFire = true; }, { passive: false });
-  fb.addEventListener('touchend', e => { e.preventDefault(); touchFire = false; }, { passive: false });
+  // touchcancel too (item 112): a notification or a system gesture ends a touch without a touchend.
+  for (const end of ['touchend', 'touchcancel']) fb.addEventListener(end, e => { if (e.cancelable) e.preventDefault(); touchFire = false; }, { passive: false });
   document.getElementById('jumpBtn').addEventListener('touchstart', e => { e.preventDefault(); touchJump = true; }, { passive: false });
   document.getElementById('dashBtn').addEventListener('touchstart', e => { e.preventDefault(); wantDash = true; }, { passive: false });
   document.getElementById('ultBtn').addEventListener('touchstart', e => { e.preventDefault(); wantUlt = true; }, { passive: false });
