@@ -383,9 +383,7 @@ async function capture(ctx, { pin, hideGun, guns, save = false, url, label } = {
   await ctx.eval(ARM);
   const sigs = {};
   for (const pz of [...POSES, ...guns]) {
-    await ctx.eval(pose(pz, false, hideGun));   // place the camera with the sim still running...
-    await sleep(120);                  // ...so the camera, the gun sway and the mood settle
-    await ctx.eval(pose(pz, pin, hideGun));     // then pin + freeze, in one turn
+    await strike(ctx, pz, pin, hideGun);
     // selectWeapon ignores a weapon the build does not have, which would photograph the last one.
     if (pz.weapon !== undefined) {
       const held = await ctx.eval('return window.__probe.currentWeapon;');
@@ -411,6 +409,36 @@ async function capture(ctx, { pin, hideGun, guns, save = false, url, label } = {
     }
   }
   return sigs;
+}
+
+// Place the camera with the sim still running, so it, the gun sway and the mood settle; then
+// pin + freeze, in one turn.
+async function strike(ctx, pz, pin, hideGun) {
+  await ctx.eval(pose(pz, false, hideGun));
+  await sleep(120);
+  await ctx.eval(pose(pz, pin, hideGun));
+}
+
+// The failing poses again on one build, for a person to look at.
+async function photograph(ctx, bad, { pin, hideGun, url, label, suffix }) {
+  const still = bad.filter(pz => !LINEUP_POSES.includes(pz)), crowd = bad.filter(pz => LINEUP_POSES.includes(pz));
+  if (still.length) {
+    await goto(ctx, url, label);
+    await ctx.eval(ARM);
+    for (const pz of still) {
+      await strike(ctx, pz, pin, hideGun);
+      await shoot(ctx, `${pz.name}-${suffix}`);
+      if (pin) await ctx.eval(THAW);
+    }
+  }
+  if (crowd.length) {
+    await goto(ctx, url, label);
+    await ctx.eval(LINEUP, { awaitPromise: true });
+    for (const pz of crowd) {
+      await ctx.eval(lineupLook(pz, hideGun), { awaitPromise: true });
+      await shoot(ctx, `${pz.name}-${suffix}`);
+    }
+  }
 }
 
 async function shoot(ctx, name) {
@@ -559,28 +587,16 @@ export default async function ab(ctx) {
       ctx.check(`ab: ${pz.name} matches ${ref}`, ok,
                 `${r.mad.toFixed(3)} MAD (threshold ${lim.mad}), worst tile ${r.worstDelta.toFixed(1)}` +
                 `${pinned ? ` (threshold ${lim.tile})` : ' (not asserted: unpinned baseline)'} at ${r.worstAt}`);
-      if (!ok) await shoot(ctx, `${pz.name}-baseline`);
     }
 
     if (failed) {
-      // The pictures, from the build under test, for the poses that moved. Written only
-      // here: on a pass they are identical frames.
-      await goto(ctx, ctx.url, 'the working tree');
-      await ctx.eval(ARM);
-      const bad = scores.filter(x => !x.ok), isLineup = s => LINEUP_POSES.some(p => p.name === s.pose);
-      for (const s of bad.filter(x => !isLineup(x))) {
-        await ctx.eval(pose([...POSES, ...guns].find(p => p.name === s.pose), false, hideGun));
-        await sleep(150);
-        await shoot(ctx, `${s.pose}-current`);
-      }
-      if (bad.some(isLineup)) {
-        await goto(ctx, ctx.url, 'the working tree');
-        await ctx.eval(LINEUP, { awaitPromise: true });
-        for (const s of bad.filter(isLineup)) {
-          await ctx.eval(lineupLook(LINEUP_POSES.find(p => p.name === s.pose), hideGun), { awaitPromise: true });
-          await shoot(ctx, `${s.pose}-current`);
-        }
-      }
+      // Written only here: on a pass they are identical frames. Both builds go through the one
+      // function, posed again and held as they were scored — the baseline used to be shot as it
+      // stood, which was the last pose captured whatever had failed (item 106).
+      const bad = scores.filter(x => !x.ok).map(x => ALL.find(p => p.name === x.pose));
+      const opts = { pin: pinned, hideGun };
+      await photograph(ctx, bad, { ...opts, url: baselineServer.url, label: `baseline ${ref}`, suffix: 'baseline' });
+      await photograph(ctx, bad, { ...opts, url: ctx.url, label: 'the working tree', suffix: 'current' });
       ctx.log(`.playtest/ab-*.png written for ${failed} pose(s) — "-baseline" is ${ref}, "-current" is the working tree`);
     }
 
