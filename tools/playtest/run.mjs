@@ -111,6 +111,16 @@ const pageErrors = [];
 const pageWarnings = [];
 let server = null, chrome = null, cdp = null;
 
+async function failureShot() {
+  if (!cdp) return;
+  try {
+    mkdirSync(OUT, { recursive: true });
+    const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
+    writeFileSync(join(OUT, `failure${cfg.run}.png`), Buffer.from(shot.data, 'base64'));
+    console.log(`${C.dim}   screenshot: .playtest/failure${cfg.run}.png${C.off}`);
+  } catch {}
+}
+
 const ctx = {
   cfg, checks, pageErrors,
   log: msg => console.log(`${C.dim}   ${msg}${C.off}`),
@@ -119,6 +129,9 @@ const ctx = {
     console.log(`${ok ? C.ok + ' PASS' : C.bad + ' FAIL'}${C.off} ${name}${detail ? `  ${C.dim}${detail}${C.off}` : ''}`);
     return !!ok;
   },
+  // Item 98 — checks whose precondition failed. Red, and in the count: a check that vanishes
+  // from a red run hides how much of it never happened.
+  notRun(names, why) { for (const n of names) ctx.check(n, false, `not run: ${why}`); },
   snapshot: () => cdp.eval(SNAPSHOT),
   eval: (...a) => cdp.eval(...a),
   // Raw CDP, for the domains that have no in-page equivalent — Emulation (viewport and
@@ -299,18 +312,15 @@ try {
               pre.ready && pre.version === 1 && !pre.running && pre.title &&
               pre.bot && pre.profile.length === 0,
               `running=${pre.running} title=${pre.title} bot=${pre.bot} profile=[${pre.profile}]`);
-    await fn(ctx);
+    // Item 98: a scenario that throws costs itself, not the ones after it.
+    try { await fn(ctx); } catch (err) {
+      ctx.check(`${name}: ran to its end`, false, `threw, and the rest of its checks did not run: ${err.message}`);
+      await failureShot();
+    }
   }
 } catch (err) {
   ctx.check('harness completed', false, err.message);
-  if (cdp) {
-    try {
-      mkdirSync(OUT, { recursive: true });
-      const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
-      writeFileSync(join(OUT, `failure${cfg.run}.png`), Buffer.from(shot.data, 'base64'));
-      console.log(`${C.dim}   screenshot: .playtest/failure${cfg.run}.png${C.off}`);
-    } catch {}
-  }
+  await failureShot();
 } finally {
   // ---------------------------------------------------------------- report
   ctx.check('page logged no errors', pageErrors.length === 0,

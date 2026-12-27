@@ -284,6 +284,11 @@ would also wipe the medals, best score and name saved in the profile you kept.
     scenarios/bank.mjs   combo banking: the pool's arithmetic, the bank key, forfeits, the recap (item 48)
     stage.mjs          a frozen arena to put chosen enemies on, for the last three (item 103)
 
+A check that needs something an earlier check just proved must not assume it (item 98). If the
+earlier one failed, call `ctx.notRun([names], why)` and go on, so the dependent checks are red
+and counted instead of missing. A scenario that throws anyway fails its own `ran to its end`
+check, and the scenarios after it still run.
+
 To add a check, add a field to `SNAPSHOT` in `probes.mjs` and assert on it — that is the
 cheap path, and it is cheap on purpose. A new scenario is a file in `scenarios/`
 exporting a default `async (ctx) => {}` and a line in `SCENARIOS` in `run.mjs`. It will be
