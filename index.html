@@ -90,6 +90,13 @@
   #ultbar { height: 8px; background: rgba(255,46,136,0.10); border:1px solid rgba(255,46,136,0.4); border-radius:4px; overflow:hidden; }
   #ultfill { height:100%; width:0%; background: linear-gradient(90deg,#ff2e88,#ff9ec9); }
   #ultbar.ready { animation: ultpulse 0.9s ease-in-out infinite; }
+  /* Item 46 — the grenade's cooldown, the third bar of the same family. */
+  #grenwrap { position:absolute; bottom: 160px; left: 28px; width: 180px; }
+  #grenlabel { font-size: 11px; color:#9fe9ff; letter-spacing:2px; margin-bottom:5px; text-shadow:0 0 8px var(--neon); }
+  #grenbar { width:90px; height: 8px; background: rgba(0,240,255,0.10); border:1px solid rgba(0,240,255,0.4); border-radius:4px; overflow:hidden; }
+  #grenfill { height:100%; width:100%; background: linear-gradient(90deg,#00f0ff,#d8ffff); }
+  #grenbar:not(.ready) #grenfill { opacity:.45; }
+  #grenbar.ready #grenfill { box-shadow:0 0 12px var(--neon); }
   #ultbar.ready #ultfill { background: linear-gradient(90deg,#ff2e88,#ffe23a); }
   @keyframes ultpulse {
     0%, 100% { box-shadow: 0 0 6px var(--hot); }
@@ -527,6 +534,7 @@
   <div id="bosswrap"><div id="bosslabel">⚠ BOSS</div><div id="bossbar"><div id="bossfill"></div></div></div>
   <div id="healthwrap"><div id="healthlabel">INTEGRITY</div><div id="healthbar"><div id="healthfill"></div></div></div>
   <div id="dashwrap"><div id="dashlabel">DASH</div><div id="dashbar" class="ready"><div id="dashfill"></div></div></div>
+  <div id="grenwrap"><div id="grenlabel">GRENADE [G]</div><div id="grenbar" class="ready"><div id="grenfill"></div></div></div>
   <div id="ultwrap"><div id="ultlabel">NOVA [E]</div><div id="ultbar"><div id="ultfill"></div></div></div>
   <div id="ammowrap">
     <div id="weaponname">BLASTER</div>
@@ -547,6 +555,7 @@
   <div class="tbtn" id="jumpBtn">JUMP</div>
   <div class="tbtn" id="dashBtn" style="bottom:315px; right:70px; width:64px; height:64px; font-size:12px;">DASH</div>
   <div class="tbtn" id="ultBtn" style="bottom:395px; right:100px; width:64px; height:64px; font-size:12px; border-color:rgba(255,46,136,.6); background:rgba(60,0,30,.4); color:#ffd0e2;">NOVA</div>
+  <div class="tbtn" id="grenBtn" style="bottom:320px; right:160px; width:64px; height:64px; font-size:11px;">GREN</div>
   <div class="tbtn" id="reloadBtn">RELOAD</div>
   <div class="tbtn" id="swapBtn">SWAP</div>
   <div class="tbtn rail-only" id="railBtn">RAIL</div>
@@ -589,6 +598,7 @@
           <div class="key"><b>SHIFT</b> Sprint</div>
           <div class="key"><b>Q</b> Dash</div>
           <div class="key"><b>E</b> Nova</div>
+          <div class="key"><b>G</b> Grenade</div>
           <div class="key"><b>SPACE</b> Jump</div>
           <div class="key"><b>R</b> Reload</div>
           <div class="key"><b>ESC / P</b> Pause</div>
@@ -1618,6 +1628,9 @@ function stopTone(tone) {
 const sfx = {
   railgun: () => { beep({ freq: 1400, slideTo: 60, type: 'sawtooth', dur: 0.22, vol: 0.2 });
                    beep({ freq: 75, slideTo: 32, type: 'sine', dur: 0.35, vol: 0.28 }); noiseBurst(0.2, 0.26); },
+  throw: () => beep({ freq: 260, slideTo: 620, type: 'triangle', dur: 0.14, vol: 0.12 }),
+  grenadeReady: () => beep({ freq: 880, slideTo: 1180, type: 'sine', dur: 0.1, vol: 0.06 }),
+  fuse: p => beep({ freq: 620 + 900 * p, type: 'square', dur: 0.045, vol: 0.09 }),
   tether: () => { beep({ freq: 520, slideTo: 780, type: 'sine', dur: 0.22, vol: 0.07 }); beep({ freq: 780, slideTo: 1040, type: 'sine', dur: 0.22, vol: 0.05, delay: 0.1 }); },
   evolve: () => { [392, 523, 659, 1046].forEach((f, i) => beep({ freq: f, type: 'triangle', dur: 0.3, vol: 0.13, delay: i * 0.08 })); noiseBurst(0.3, 0.12); },
   bomblet: () => { beep({ freq: 190, slideTo: 55, type: 'sawtooth', dur: 0.16, vol: 0.1 }); noiseBurst(0.12, 0.12); },
@@ -1728,7 +1741,7 @@ const keys = {};
 let pointerLocked = false;
 let mouseDown = false;
 
-let wantDash = false, wantUlt = false;
+let wantDash = false, wantUlt = false, wantGrenade = false;
 document.addEventListener('keydown', e => {
   // Let text fields (the handle input) receive keys — otherwise typing would
   // trigger reload/pause/weapon-swap and Space would be preventDefault'd away.
@@ -1745,6 +1758,7 @@ document.addEventListener('keydown', e => {
   if (e.code === 'KeyR') reload();
   if (e.code === 'KeyQ') wantDash = true;
   if (e.code === 'KeyE' && state.running && !state.paused) wantUlt = true;
+  if (e.code === 'KeyG' && !e.repeat && state.running && !state.paused) wantGrenade = true;
   if (e.code === 'Digit1') selectWeapon(0);
   if (e.code === 'Digit2') selectWeapon(1);
   if (e.code === 'Digit3') selectWeapon(2);
@@ -3363,6 +3377,7 @@ function spawnRandomPickup(forceType) {
 const state = { running: false, paused: false, choosing: false, rerolled: false, score: 0, wave: 0, toSpawn: 0, spawnTimer: 0,
                 combo: 1, comboTimer: 0, betweenWaves: 0, pickupTimer: 8, shake: 0, time: 0, slowmo: 0, ult: 0, mutator: null,
                 charge: 0,   // item 40: RAILGUN charge, 0..1. Written only by setCharge()
+                grenadeCD: 0,   // item 46: seconds until G throws again
                 medicAt: [],   // item 44: the values of toSpawn at which a MEDIC takes the spawn
                 daily: null, pickupN: 0,   // item 43: the UTC day of a daily run, else null; pickups dropped so far
                 beam: false, beamTick: 0, evoDue: false,   // item 42: setBeam() writes beam
@@ -3499,6 +3514,8 @@ const ui = {
   charge: document.getElementById('chargebar'),
   chargeFill: document.querySelector('#chargebar i'),
   slots: Array.from(document.querySelectorAll('.wslot')),
+  grenBar: document.getElementById('grenbar'),
+  grenFill: document.getElementById('grenfill'),
   dashBar: document.getElementById('dashbar'),
   dashFill: document.getElementById('dashfill'),
   ultBar: document.getElementById('ultbar'),
@@ -4245,6 +4262,83 @@ function updateBomblets(dt) {
   }
 }
 
+// Item 46 — the plasma grenade: lobbed on G, it sticks to the first enemy or surface it meets
+// and goes off a second later with a rocket's splash. On an enemy it rides along; if that
+// enemy dies first it drops, fuse still running.
+const grenades = [], grenadePool = [];
+const GRENADE_CD = 8, GRENADE_FUSE = 1.0, GRENADE_DMG = 55, GRENADE_G = 28;
+const GRENADE_HUE = new THREE.Color(0x00f0ff);
+function throwGrenade() {
+  if (state.grenadeCD > 0) { sfx.empty(); return; }
+  state.grenadeCD = GRENADE_CD;
+  const m = grenadePool.pop() || new THREE.Mesh(BOMB_GEO, new THREE.MeshBasicMaterial());   // its own material: it blinks
+  camera.getWorldDirection(forward);
+  m.position.copy(camera.position).addScaledVector(forward, 0.9); m.position.y -= 0.2;
+  m.material.color.copy(GRENADE_HUE); m.scale.setScalar(1); m.visible = true; scene.add(m);
+  grenades.push({ mesh: m, vx: forward.x * 26, vy: forward.y * 26 + 6, vz: forward.z * 26,
+                  stuck: false, host: null, ox: 0, oy: 0, oz: 0, fuse: GRENADE_FUSE, blip: 0, life: 5 });
+  sfx.throw();
+  updateGrenadeUI();
+}
+function freeGrenade(g) { scene.remove(g.mesh); g.mesh.visible = false; grenadePool.push(g.mesh); }
+function updateGrenadeUI() {
+  ui.grenFill.style.width = 100 * (1 - Math.max(0, state.grenadeCD) / GRENADE_CD) + '%';
+  ui.grenBar.classList.toggle('ready', state.grenadeCD <= 0);
+}
+function updateGrenades(dt) {
+  if (wantGrenade) { wantGrenade = false; throwGrenade(); }
+  if (state.grenadeCD > 0) {
+    state.grenadeCD = Math.max(0, state.grenadeCD - dt);
+    if (state.grenadeCD === 0) sfx.grenadeReady();
+    updateGrenadeUI();
+  }
+  for (let i = grenades.length - 1; i >= 0; i--) {
+    const g = grenades[i], p = g.mesh.position;
+    g.life -= dt;
+    if (g.host && (g.host.hp <= 0 || !enemies.includes(g.host))) { g.host = null; g.stuck = false; g.vx = g.vy = g.vz = 0; }
+    if (g.host) {
+      const h = g.host.mesh.position; p.set(h.x + g.ox, h.y + g.oy, h.z + g.oz);
+    } else if (!g.stuck) {
+      g.vy -= GRENADE_G * dt;
+      p.x += g.vx * dt; p.y += g.vy * dt; p.z += g.vz * dt;
+      for (const e of enemies) {
+        const h = e.mesh.position;
+        if (h.distanceTo(p) > e.radius + 0.35) continue;
+        g.stuck = true; g.host = e; g.ox = p.x - h.x; g.oy = p.y - h.y; g.oz = p.z - h.z; break;
+      }
+      const lim = ARENA - 1.2;
+      if (!g.stuck && (p.y <= 0.28 || Math.abs(p.x) > lim || Math.abs(p.z) > lim)) {
+        g.stuck = true; p.y = Math.max(0.28, p.y); p.x = Math.max(-lim, Math.min(lim, p.x)); p.z = Math.max(-lim, Math.min(lim, p.z));
+      }
+      if (!g.stuck) for (const o of obstacles)
+        if (Math.abs(p.x - o.mesh.position.x) < o.hw + 0.2 && Math.abs(p.z - o.mesh.position.z) < o.hd + 0.2 && p.y < o.h + 0.2) { g.stuck = true; break; }
+      if (g.stuck && g.fuse === GRENADE_FUSE) sfx.clink();
+    }
+    // The fuse starts when it first sticks, and nothing stops it after that.
+    if (g.stuck || g.fuse < GRENADE_FUSE) {
+      g.fuse -= dt; g.blip -= dt;
+      const k = Math.min(1, 1 - g.fuse / GRENADE_FUSE);
+      if (g.blip <= 0) { g.blip = 0.24 - 0.18 * k; sfx.fuse(k); }
+      const on = Math.max(0, 1 - (0.24 - 0.18 * k - g.blip) / 0.06);   // white on the blip, then back to cyan
+      g.mesh.material.color.copy(GRENADE_HUE).lerp(WHITE, on);
+      g.mesh.scale.setScalar(1 + 0.5 * k + 0.5 * on);
+    }
+    if (g.fuse > 0 && g.life > 0) continue;
+    explodeGrenade(p);
+    freeGrenade(g); grenades.splice(i, 1);
+  }
+}
+function explodeGrenade(p) {
+  const r = weapons[2].splash * mods.splash;
+  burst(p, 0x00f0ff, 34, 26, 0.3); burst(p, 0xffffff, 14, 14, 0.18);
+  spawnShockRing(p.x, p.z, 0x00f0ff, r); spawnFlash(p.x, p.y + 0.6, p.z, 5); spawnScorch(p.x, p.z, 0x00f0ff, r * 0.35);
+  emitRipple(p.x, p.z, 1.3);
+  sfx.explode(); state.shake = Math.min(0.7, state.shake + 0.5);
+  splashDamage(p, r, GRENADE_DMG, 'GRENADE');
+  const pd = player.pos.distanceTo(p);
+  if (pd < r * 0.6) damagePlayer(20 * (1 - pd / (r * 0.6)), null, 'YOUR OWN GRENADE');
+}
+
 // ===========================================================================
 // Collision
 // ===========================================================================
@@ -4863,6 +4957,7 @@ function update(dt) {
   }
 
   updateBomblets(dt);
+  updateGrenades(dt);
 
   // ----- enemy shots -----
   for (let i = enemyShots.length - 1; i >= 0; i--) {
@@ -5236,6 +5331,7 @@ if (isTouch) {
   document.getElementById('jumpBtn').addEventListener('touchstart', e => { e.preventDefault(); touchJump = true; }, { passive: false });
   document.getElementById('dashBtn').addEventListener('touchstart', e => { e.preventDefault(); wantDash = true; }, { passive: false });
   document.getElementById('ultBtn').addEventListener('touchstart', e => { e.preventDefault(); wantUlt = true; }, { passive: false });
+  document.getElementById('grenBtn').addEventListener('touchstart', e => { e.preventDefault(); wantGrenade = true; }, { passive: false });
   document.getElementById('reloadBtn').addEventListener('touchstart', e => { e.preventDefault(); reload(); }, { passive: false });
   document.getElementById('railBtn').addEventListener('touchstart', e => { e.preventDefault(); selectWeapon(3); }, { passive: false });
   document.getElementById('swapBtn').addEventListener('touchstart', e => { e.preventDefault(); selectWeapon((currentWeapon + 1) % weapons.length); }, { passive: false });
@@ -5640,6 +5736,7 @@ function resetGame() {
   scorchDecals.forEach(d => { d.life = 0; d.mesh.visible = false; }); scorchIdx = 0;
   rockets.forEach(freeRocket); rockets.length = 0;
   bomblets.forEach(freeBomblet); bomblets.length = 0;
+  grenades.forEach(freeGrenade); grenades.length = 0; wantGrenade = false; state.grenadeCD = 0; updateGrenadeUI();
   enemyShots.forEach(freeEnemyShot); enemyShots.length = 0;
   pickups.forEach(disposePickup); pickups.length = 0;
 
@@ -5876,10 +5973,10 @@ window.__probe = {
   // Item 44 — which healing beams are drawn right now.
   get tethers() { return tethers.filter(t => t.glow.visible).length; },
   live:  { enemies, particles, tracers, dmgNumbers, shockRings, flashes, gibs,
-           trailSegs, waspTrail, rockets, bomblets, enemyShots, pickups, mortarMarks, dying,
+           trailSegs, waspTrail, rockets, bomblets, grenades, enemyShots, pickups, mortarMarks, dying,
            ...Object.fromEntries(MODEL_TYPES.map(k => [k + 'Vis', visLive[k]])) },
   pools: { particlePool, tracerPool, dmgNumberPool, shockRingPool, flashPool, gibPool,
-           trailSegPool, waspTrailPool, rocketPool, bombletPool, enemyShotPool, mortarMarkPool,
+           trailSegPool, waspTrailPool, rocketPool, bombletPool, grenadePool, enemyShotPool, mortarMarkPool,
            ...Object.fromEntries(MODEL_TYPES.map(k => [k + 'VisPool', visPool[k]])) },
   // Item 89 — the GPU resources this module creates ONCE and never disposes, plus the
   // composer that owns every post-processing render target. The playtest's leak check

@@ -165,7 +165,7 @@ export const POOL_PAIRS = {
   particles: 'particlePool', tracers: 'tracerPool', dmgNumbers: 'dmgNumberPool',
   shockRings: 'shockRingPool', flashes: 'flashPool', gibs: 'gibPool',
   trailSegs: 'trailSegPool', waspTrail: 'waspTrailPool',
-  rockets: 'rocketPool', bomblets: 'bombletPool', enemyShots: 'enemyShotPool',
+  rockets: 'rocketPool', bomblets: 'bombletPool', grenades: 'grenadePool', enemyShots: 'enemyShotPool',
   // items 102–104: the pooled glTF visuals, one pool per type
   ...Object.fromEntries(['chaser', 'shooter', 'exploder', 'wasp', 'bulwark', 'splitter', 'mini', 'siegeMini', 'boss', 'artillery', 'medic']
     .map(k => [k + 'Vis', k + 'VisPool'])),

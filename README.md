@@ -18,6 +18,7 @@ dependencies, no bundler: the entire game is one `index.html`.
 | `Shift` | Sprint |
 | `Q` | Dash |
 | `E` | Nova (screen-clearing burst) |
+| `G` | Plasma grenade (sticks, then explodes) |
 | `Space` | Jump |
 | `R` | Reload |
 | `Esc` / `P` | Pause |
