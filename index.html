@@ -130,6 +130,17 @@
   .upcard.epic:hover { border-color:#ffc83c; box-shadow:0 0 30px rgba(255,200,60,.55); }
   .upcard.epic .upname { text-shadow:0 0 12px #ffc83c; }
   .upcard.epic .uprarity { color:#ffc83c; text-shadow:0 0 8px rgba(255,200,60,.6); }
+  /* Item 42 — weapon evolutions, a boss's reward. Epics already own a gold outline, so these
+     are solid: bigger, gold-filled, dark text. */
+  #upgrade.evolve h2 { color:#ffe9a8; text-shadow:0 0 22px #ffae3a; }
+  #upgrade.evolve #rerollBtn { display:none; }
+  .upcard.evolution { width:250px; padding:32px 22px; border:2px solid #fff1c0;
+                      background:linear-gradient(160deg,#ffe08a,#ffae2e 55%,#d97c0c); box-shadow:0 0 34px rgba(255,190,60,.55); }
+  .upcard.evolution:hover { border-color:#fff; box-shadow:0 0 54px rgba(255,200,80,.9); }
+  .upcard.evolution .upname { font-size:20px; color:#2a1200; text-shadow:none; }
+  .upcard.evolution .uprarity, .upcard.evolution .upkey { color:#6b3500; font-weight:800; }
+  .upcard.evolution .updesc { font-size:12px; font-weight:600; color:#3a1c00; }
+  #weaponname.evolved { color:#ffd76a; text-shadow:0 0 12px #ffae3a; }
   #rerollBtn { margin-top:6px; padding:10px 26px; border:1px solid rgba(0,240,255,.35); border-radius:10px;
                font-size:11px; letter-spacing:3px; color:#9fe9ff; cursor:pointer; background:rgba(0,18,30,.9);
                transition:box-shadow .2s, border-color .2s, opacity .2s; user-select:none; }
@@ -149,6 +160,7 @@
   #overUps .chip.epic { border-color:rgba(255,200,60,.55); color:#ffc83c; text-shadow:0 0 6px rgba(255,200,60,.5); }
   #overUnlock { font-size:11px; letter-spacing:2px; color:#c79bff; text-shadow:0 0 10px #b06bff; margin:0 auto 14px; }
   #overUnlock:empty { display:none; }
+  #overUps .chip.evolution { border-color:#ffd76a; background:#ffb93a; color:#2a1200; font-weight:800; }
   /* Item 41 — death-recap medal grid. Earned reads as a lit neon stamp; unearned stays a
      dim outline and shows its hint instead, so the grid doubles as the "what's left" list. */
   #overMedals { display:grid; grid-template-columns:repeat(auto-fit,minmax(92px,1fr));
@@ -537,7 +549,7 @@
 </div></div>
 
 <div id="upgrade" class="hidden">
-  <h2>WAVE CLEAR — CHOOSE UPGRADE</h2>
+  <h2 id="uptitle">WAVE CLEAR — CHOOSE UPGRADE</h2>
   <div id="upcards"></div>
   <div id="rerollBtn">⟳ REROLL [R]</div>
 </div>
@@ -1572,28 +1584,28 @@ function noiseBurst(dur = 0.18, vol = 0.25) {
   const f = audioCtx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1800;
   src.connect(f); f.connect(g); g.connect(masterGain); src.start();
 }
-// Item 40 — the RAILGUN's charge whine: the one sound that lasts as long as a button is held,
-// so unlike beep() it keeps a handle and has to be stopped. setCharge() owns both calls.
-let railWhine = null;
-function startRailWhine(dur) {
-  stopRailWhine();
-  if (!audioCtx || settings.volume <= 0) return;
+// A tone that lasts as long as a button is held (items 40, 42), so unlike beep() it hands back
+// a handle, and whoever started it has to stop it.
+function holdTone({ type = 'sawtooth', freq, slideTo = freq, dur = 0.05, vol }) {
+  if (!audioCtx || settings.volume <= 0) return null;
   const t0 = audioCtx.currentTime, o = audioCtx.createOscillator(), g = audioCtx.createGain();
-  o.type = 'sawtooth'; o.frequency.setValueAtTime(55, t0); o.frequency.exponentialRampToValueAtTime(440, t0 + dur);
-  g.gain.setValueAtTime(0.01, t0); g.gain.exponentialRampToValueAtTime(0.09, t0 + dur);
+  o.type = type; o.frequency.setValueAtTime(freq, t0); o.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+  g.gain.setValueAtTime(0.01, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + dur);
   o.connect(g); g.connect(masterGain); o.start(t0);
-  railWhine = { o, g };
+  return { o, g };
 }
-function stopRailWhine() {
-  if (!railWhine) return;
-  const { o, g } = railWhine, t = audioCtx.currentTime, v = g.gain.value;
-  railWhine = null;
+function stopTone(tone) {
+  if (!tone) return null;
+  const { o, g } = tone, t = audioCtx.currentTime, v = g.gain.value;
   g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(v, t); g.gain.linearRampToValueAtTime(0, t + 0.04);
   o.stop(t + 0.05);
+  return null;
 }
 const sfx = {
   railgun: () => { beep({ freq: 1400, slideTo: 60, type: 'sawtooth', dur: 0.22, vol: 0.2 });
                    beep({ freq: 75, slideTo: 32, type: 'sine', dur: 0.35, vol: 0.28 }); noiseBurst(0.2, 0.26); },
+  evolve: () => { [392, 523, 659, 1046].forEach((f, i) => beep({ freq: f, type: 'triangle', dur: 0.3, vol: 0.13, delay: i * 0.08 })); noiseBurst(0.3, 0.12); },
+  bomblet: () => { beep({ freq: 190, slideTo: 55, type: 'sawtooth', dur: 0.16, vol: 0.1 }); noiseBurst(0.12, 0.12); },
   railFull: () => beep({ freq: 1760, type: 'sine', dur: 0.09, vol: 0.12 }),
   blaster: () => beep({ freq: 720, slideTo: 180, type: 'sawtooth', dur: 0.09, vol: 0.11 }),
   shotgun: () => { beep({ freq: 240, slideTo: 70, type: 'sawtooth', dur: 0.16, vol: 0.16 }); noiseBurst(0.14, 0.16); },
@@ -1708,6 +1720,7 @@ document.addEventListener('keydown', e => {
   if (e.target && e.target.tagName === 'INPUT') return;
   keys[e.code] = true;
   if (state.choosing) {   // upgrade cards take over 1/2/3 (and R = reroll) while open
+    if (e.repeat) return;   // a held key would pick from both screens of a boss wave
     if (e.code === 'Digit1') pickUpgrade(0);
     if (e.code === 'Digit2') pickUpgrade(1);
     if (e.code === 'Digit3') pickUpgrade(2);
@@ -1801,7 +1814,8 @@ let reloading = false, reloadTimer = 0, lastShot = 0;
 // ===========================================================================
 const baseMods = () => ({ damage: 1, fireRate: 1, reload: 1, speed: 1, mag: 1,
                           dashCD: 3.2, crit: 2, splash: 1, lifesteal: 0, ricochet: false,
-                          chainCrit: false, killClip: false, dashDamage: false, volatile: false });
+                          chainCrit: false, killClip: false, dashDamage: false, volatile: false,
+                          phaseBeam: false, dragonBreath: false, cluster: false });   // item 42
 let mods = baseMods();
 let dashCD = 0;
 function applyMagMod() { weapons.forEach(w => { w.magSize = Math.round(w.baseMag * mods.mag); }); }
@@ -1823,7 +1837,16 @@ const UPGRADES = [
   { name: 'CHAIN LIGHTNING', rarity: 'epic', desc: 'Crits arc lightning to 2 nearby enemies', apply: () => mods.chainCrit = true, avail: () => !mods.chainCrit },
   { name: 'VOLATILE',       rarity: 'epic',  desc: 'Kills have a 20% chance to explode, hurting nearby enemies', apply: () => mods.volatile = true, avail: () => !mods.volatile },
 ];
+// Item 42 — one evolution per weapon, for the rest of the run. A dead boss sets state.evoDue,
+// and the end of its wave offers two the player does not own, ahead of the normal cards. They
+// ride the same choice screen: a card is an evolution because its rarity says so.
+const EVOLUTIONS = [
+  { key: 'phaseBeam',    weapon: 0, name: 'PHASE BEAM',      desc: 'The Blaster becomes a continuous beam while you hold fire' },
+  { key: 'dragonBreath', weapon: 1, name: "DRAGON'S BREATH", desc: 'Shotgun pellets set enemies on fire for 3s. A second shot doubles the burn' },
+  { key: 'cluster',      weapon: 2, name: 'CLUSTER PAYLOAD', desc: 'Rocket blasts throw out 4 bomblets, each with its own explosion' },
+].map(e => ({ ...e, rarity: 'evolution', label: `${weapons[e.weapon].name} evolution`, apply: () => { mods[e.key] = true; } }));
 let upgradeChoices = [];
+const upTitle = document.getElementById('uptitle');
 const upgradeEl = document.getElementById('upgrade');
 const upcardsEl = document.getElementById('upcards');
 const rerollBtn = document.getElementById('rerollBtn');
@@ -1850,18 +1873,29 @@ function drawUpgradeChoices() {
 }
 function renderUpgradeCards() {
   upcardsEl.innerHTML = upgradeChoices.map((u, i) =>
-    `<div class="upcard ${u.rarity}" data-i="${i}"><div class="upkey">[ ${i + 1} ]</div><div class="upname">${u.name}</div><div class="uprarity">${u.rarity}</div><div class="updesc">${u.desc}</div></div>`).join('');
+    `<div class="upcard ${u.rarity}" data-i="${i}"><div class="upkey">[ ${i + 1} ]</div><div class="upname">${u.name}</div><div class="uprarity">${u.label || u.rarity}</div><div class="updesc">${u.desc}</div></div>`).join('');
   rerollBtn.classList.toggle('used', state.rerolled);
 }
-function showUpgrades() {
-  state.choosing = true; setCharge(0);
+function openChoice(cards, title, evolve) {
+  state.choosing = true; releaseTrigger();
   if (!isTouch) document.exitPointerLock();
-  upgradeChoices = drawUpgradeChoices();
+  upgradeChoices = cards;
+  upTitle.textContent = title; upgradeEl.classList.toggle('evolve', evolve);
   renderUpgradeCards();
   upgradeEl.classList.remove('hidden');
 }
+function showUpgrades() { openChoice(drawUpgradeChoices(), 'WAVE CLEAR — CHOOSE UPGRADE', false); }
+// False when every evolution is owned: there is nothing to show.
+function showEvolutions() {
+  const pool = EVOLUTIONS.filter(e => !mods[e.key]);
+  if (!pool.length) return false;
+  while (pool.length > 2) pool.splice(Math.floor(Math.random() * pool.length), 1);
+  openChoice(pool, 'BOSS DOWN — EVOLVE A WEAPON', true);
+  sfx.evolve();
+  return true;
+}
 function rerollUpgrades() {
-  if (!state.choosing || state.rerolled) return;
+  if (!state.choosing || state.rerolled || upgradeEl.classList.contains('evolve')) return;
   state.rerolled = true;
   upgradeChoices = drawUpgradeChoices();
   renderUpgradeCards();
@@ -1873,6 +1907,11 @@ function pickUpgrade(i) {
   if (!state.choosing || !u) return;
   u.apply();
   state.upgrades.push(u);   // death-recap chips
+  if (u.rarity === 'evolution') {   // the wave's normal cards follow
+    updateWeaponUI(); flashCombo(`${u.name}`, '#ffd76a');
+    showUpgrades();
+    return;
+  }
   upgradeEl.classList.add('hidden');
   state.choosing = false;
   upgradeChoices = [];
@@ -1882,12 +1921,14 @@ function pickUpgrade(i) {
 }
 upcardsEl.addEventListener('click', e => {
   const card = e.target.closest('.upcard');
-  if (card) pickUpgrade(+card.dataset.i);
+  // detail > 1: the second half of a double-click on an evolution must not land on the
+  // upgrade card that just took its place.
+  if (card && e.detail < 2) pickUpgrade(+card.dataset.i);
 });
 
 function selectWeapon(i) {
   if (!state.running || i === currentWeapon || !weapons[i]) return;
-  setCharge(0);   // swapping away drops a charge unspent
+  releaseTrigger();   // swapping away drops a charge unspent
   currentWeapon = i;
   reloading = false;
   const w = W();
@@ -1900,7 +1941,7 @@ function reload() {
   const w = W();
   if (reloading || w.mag >= w.magSize || w.reserve <= 0 || !state.running) return;
   if (state.mutator && state.mutator.infiniteAmmo) return;   // FRENZY: no reloads needed
-  setCharge(0);
+  releaseTrigger();
   reloading = true; reloadTimer = w.reloadTime * mods.reload;
   sfx.reload(); setReloadUI(true);
 }
@@ -2026,15 +2067,16 @@ const TRACER_WIDTH = 0.16;
 const _trMid = new THREE.Vector3(), _trDir = new THREE.Vector3(), _trCam = new THREE.Vector3(),
       _trRight = new THREE.Vector3(), _trNormal = new THREE.Vector3(), _trMat = new THREE.Matrix4();
 const _TR_UP = new THREE.Vector3(0, 1, 0);
-function spawnTracer(from, to, color = 0x9ff6ff, width = TRACER_WIDTH, life = 0.06) {
-  let mesh = tracerPool.pop();
-  if (!mesh) {
-    mesh = new THREE.Mesh(TRACER_GEO, new THREE.MeshBasicMaterial({
-      map: TRACER_TEX, transparent: true, blending: THREE.AdditiveBlending,
-      depthWrite: false, side: THREE.DoubleSide,
-    }));
-    mesh.frustumCulled = false;
-  }
+function makeTracerMesh() {
+  const mesh = new THREE.Mesh(TRACER_GEO, new THREE.MeshBasicMaterial({
+    map: TRACER_TEX, transparent: true, blending: THREE.AdditiveBlending,
+    depthWrite: false, side: THREE.DoubleSide,
+  }));
+  mesh.frustumCulled = false;
+  return mesh;
+}
+// Stretch a tracer quad from one point to another, turned to face the camera.
+function stretchBeam(mesh, from, to, width) {
   _trMid.addVectors(from, to).multiplyScalar(0.5);
   _trDir.subVectors(to, from);
   const dist = _trDir.length() || 1e-4;
@@ -2049,6 +2091,10 @@ function spawnTracer(from, to, color = 0x9ff6ff, width = TRACER_WIDTH, life = 0.
   mesh.quaternion.setFromRotationMatrix(_trMat);
   mesh.position.copy(_trMid);
   mesh.scale.set(width, dist, 1);
+}
+function spawnTracer(from, to, color = 0x9ff6ff, width = TRACER_WIDTH, life = 0.06) {
+  const mesh = tracerPool.pop() || makeTracerMesh();
+  stretchBeam(mesh, from, to, width);
   mesh.material.color.setHex(color); mesh.material.opacity = 0.9; mesh.visible = true;
   scene.add(mesh); tracers.push({ mesh, life, span: life });
 }
@@ -3186,6 +3232,7 @@ function spawnRandomPickup(forceType) {
 const state = { running: false, paused: false, choosing: false, rerolled: false, score: 0, wave: 0, toSpawn: 0, spawnTimer: 0,
                 combo: 1, comboTimer: 0, betweenWaves: 0, pickupTimer: 8, shake: 0, time: 0, slowmo: 0, ult: 0, mutator: null,
                 charge: 0,   // item 40: RAILGUN charge, 0..1. Written only by setCharge()
+                beam: false, beamTick: 0, evoDue: false,   // item 42: setBeam() writes beam
                 // Item 82: the NEXT wave's mutator, rolled a gap early because the floor it
                 // owns has to rise before the wave starts. Lives on state so item 58's
                 // t = 0 reset diff reports it by name if resetGame ever forgets it.
@@ -3284,7 +3331,11 @@ function nextWaveCheck() {
     // still the top layer; #medaltoast outsits the upgrade overlay either way.
     if (state.waveClean && state.wave >= 5) awardMedal('untouchable');
     clearMutator();   // score bonus + effects end with the last kill of the wave
-    showUpgrades();   // halts the countdown (update() skips while choosing)
+    // Either screen halts the countdown (update() skips while choosing). An evolution pick
+    // opens the normal cards itself.
+    const evo = state.evoDue && showEvolutions();
+    state.evoDue = false;
+    if (!evo) showUpgrades();
     // Item 82 — the next wave's floor has to rise during this gap, so the mutator that
     // owns it is rolled HERE rather than in startWave. Deliberately after showUpgrades():
     // drawUpgradeChoices() keeps its position in the seeded random stream, so a --seed
@@ -3371,7 +3422,9 @@ function updateAmmoUI() {
   ui.ammo.innerHTML = `${w.mag} <small>/ ${res}</small>`;
 }
 function updateWeaponUI() {
-  ui.weaponName.textContent = W().name;
+  const evo = EVOLUTIONS.find(e => e.weapon === currentWeapon && mods[e.key]);
+  ui.weaponName.textContent = evo ? evo.name : W().name;
+  ui.weaponName.classList.toggle('evolved', !!evo);
   ui.slots.forEach((s, i) => s.classList.toggle('active', i === currentWeapon));
   if (reloading) { reloading = false; setReloadUI(false); }
   updateAmmoUI();
@@ -3553,32 +3606,38 @@ function fireWeapon() {
     dir.y += (Math.random() - 0.5) * w.spread;
     dir.z += (Math.random() - 0.5) * w.spread;
     dir.normalize();
-    raycaster.set(origin, dir); raycaster.far = w.range;
-    const hits = raycaster.intersectObjects(_hitTargets, false);
-    let end = origin.clone().add(dir.clone().multiplyScalar(w.range));
-    if (hits.length) {
-      const hit = hits[0]; end = hit.point.clone();
-      const enemy = enemies.find(e => e.vis.hit === hit.object || e.vis.crit === hit.object);
-      if (enemy) {
-        if (bulwarkBlocks(enemy, dir)) {
-          burst(hit.point, 0xffd9a0, 6, 10); sfx.clink();   // shield spark — no damage, no ricochet
-          // telegraph a block vs a damaging hit: one clang ring per flash window + a
-          // plate glow spike (tweened in the enemy loop). Idempotent across shotgun pellets.
-          if (!(enemy._plateFlash > 0)) spawnShockRing(hit.point.x, hit.point.z, 0xffd9a0, 2);
-          enemy._plateFlash = PLATE_FLASH_T;
-        } else {
-          // The core sits inside the hull, so the first hit is the hull surface;
-          // it's a crit when the same ray also passes through that enemy's core.
-          const crit = hits.some(h => h.object === enemy.vis.crit);
-          state.stats.hits++;
-          damageEnemy(enemy, w.damage * mods.damage * (crit ? mods.crit : 1), hit.point, crit, w, hit.distance);
-          if (mods.ricochet && w.name === 'BLASTER') ricochetFrom(enemy, hit.point, w);
-        }
-      }
-      else burst(hit.point, 0x66ccff, 4, 8);
-    }
-    spawnTracer(muzzleWorld, end, w.color);
+    const end = shootRay(w, origin, dir, w.damage);
+    if (mods.dragonBreath && w === weapons[1]) spawnTracer(muzzleWorld, end, 0xff6a1a, 0.26, 0.09);
+    else spawnTracer(muzzleWorld, end, w.color);
   }
+}
+// One hitscan ray against _hitTargets. Returns where it ended; `dmg` 0 only looks.
+function shootRay(w, origin, dir, dmg) {
+  raycaster.set(origin, dir); raycaster.far = w.range;
+  const hits = raycaster.intersectObjects(_hitTargets, false);
+  if (!hits.length) return origin.clone().addScaledVector(dir, w.range);
+  const hit = hits[0];
+  if (!dmg) return hit.point;
+  const enemy = enemies.find(e => e.vis.hit === hit.object || e.vis.crit === hit.object);
+  if (!enemy) burst(hit.point, 0x66ccff, 4, 8);
+  else if (bulwarkBlocks(enemy, dir)) shieldSpark(enemy, hit.point);   // no damage, no ricochet
+  else {
+    // The core sits inside the hull, so the first hit is the hull surface;
+    // it's a crit when the same ray also passes through that enemy's core.
+    const crit = hits.some(h => h.object === enemy.vis.crit);
+    state.stats.hits++;
+    damageEnemy(enemy, dmg * mods.damage * (crit ? mods.crit : 1), hit.point, crit, w, hit.distance);
+    if (mods.dragonBreath && w === weapons[1]) ignite(enemy);
+    if (mods.ricochet && w.name === 'BLASTER') ricochetFrom(enemy, hit.point, w, dmg);
+  }
+  return hit.point;
+}
+// Telegraph a block vs a damaging hit: one clang ring per flash window + a plate glow
+// spike (tweened in the enemy loop). Idempotent across shotgun pellets.
+function shieldSpark(enemy, point) {
+  burst(point, 0xffd9a0, 6, 10); sfx.clink();
+  if (!(enemy._plateFlash > 0)) spawnShockRing(point.x, point.z, 0xffd9a0, 2);
+  enemy._plateFlash = PLATE_FLASH_T;
 }
 // One round out of the mag, plus everything a shot does to the gun itself.
 function spendShot(w) {
@@ -3606,12 +3665,14 @@ function buildHitTargets() {
 
 // Item 40 — the RAILGUN. state.charge runs 0..1 while fire is held and the release spends it.
 // Anything that takes the gun away first (swap, reload, pause, upgrade cards, death) goes
-// through setCharge(0), which costs no round.
+// through releaseTrigger(), which costs no round.
+function releaseTrigger() { setCharge(0); setBeam(false); }
 const RAIL_MIN_DMG = 0.2;   // share of the damage a bare tap deals
+let railWhine = null;
 function setCharge(c) {
   if (c === state.charge) return;
-  if (state.charge === 0) startRailWhine(RAILGUN.chargeTime * mods.fireRate);
-  if (c === 0) stopRailWhine();
+  if (state.charge === 0) railWhine = holdTone({ freq: 55, slideTo: 440, dur: RAILGUN.chargeTime * mods.fireRate, vol: 0.09 });
+  if (c === 0) railWhine = stopTone(railWhine);
   if (c >= 1) sfx.railFull();
   state.charge = c;
   ui.charge.style.opacity = c > 0 ? 1 : 0;
@@ -3651,9 +3712,7 @@ function fireRail(c) {
     if (!enemy) { end.copy(hit.point); burst(hit.point, w.color, 10, 12); break; }
     if (struck.some(h => h.enemy === enemy)) continue;
     if (!full && bulwarkBlocks(enemy, forward)) {
-      end.copy(hit.point); burst(hit.point, 0xffd9a0, 6, 10); sfx.clink();
-      if (!(enemy._plateFlash > 0)) spawnShockRing(hit.point.x, hit.point.z, 0xffd9a0, 2);
-      enemy._plateFlash = PLATE_FLASH_T;
+      end.copy(hit.point); shieldSpark(enemy, hit.point);
       break;
     }
     struck.push({ enemy, hit, crit: hits.some(h => h.object === enemy.vis.crit) });
@@ -3665,6 +3724,64 @@ function fireRail(c) {
   const dmg = w.damage * mods.damage * (RAIL_MIN_DMG + (1 - RAIL_MIN_DMG) * c);
   for (const { enemy, hit, crit } of struck)
     if (enemy.hp > 0) damageEnemy(enemy, dmg * (crit ? mods.crit : 1), hit.point, crit, w, hit.distance);
+}
+
+// Item 42 — PHASE BEAM. The beam is re-aimed every step it is held, so it never lags the
+// crosshair; damage lands on its own faster tick, and a round buys two ticks.
+const BEAM_TICK = 0.06, BEAM_DMG = 30;
+const beamGlow = makeTracerMesh(), beamCore = makeTracerMesh();
+beamGlow.material.color.setHex(0x00f0ff); beamCore.material.color.setHex(0xffffff);
+for (const m of [beamGlow, beamCore]) { m.visible = false; scene.add(m); }
+let beamHum = null;
+function setBeam(on) {
+  if (on === state.beam) return;
+  state.beam = on;
+  beamGlow.visible = beamCore.visible = on;
+  if (on) beamHum = holdTone({ freq: 90, slideTo: 170, dur: 0.12, vol: 0.07 });
+  else beamHum = stopTone(beamHum);
+}
+const _bmFrom = new THREE.Vector3(), _bmMuzzle = new THREE.Vector3();
+function updateBeam(held) {
+  const w = weapons[0];
+  if (!held || reloading) { setBeam(false); return; }
+  if (w.mag <= 0) { sfx.empty(); reload(); setBeam(false); return; }
+  camera.getWorldPosition(_bmFrom); camera.getWorldDirection(forward); muzzle.getWorldPosition(_bmMuzzle);
+  buildHitTargets();
+  const tick = state.time - lastShot >= BEAM_TICK * mods.fireRate;
+  const end = shootRay(w, _bmFrom, forward, tick ? BEAM_DMG : 0);
+  setBeam(true);
+  const flick = 1 + 0.18 * Math.sin(state.time * 70);
+  stretchBeam(beamGlow, _bmMuzzle, end, 0.34 * flick); stretchBeam(beamCore, _bmMuzzle, end, 0.11 * flick);
+  if (!tick) return;
+  lastShot = state.time; state.stats.shots++;
+  if (state.beamTick++ % 2 === 0 && !(state.mutator && state.mutator.infiniteAmmo)) { w.mag--; updateAmmoUI(); }
+  recoilV += 0.12;
+  flashMat.color.setHex(w.color); muzzleLight.color.setHex(w.color); muzzleLight.intensity = 3;
+  muzzle.visible = true; muzzleT = 0.05; muzzle.scale.setScalar(0.7);
+}
+
+// Item 42 — DRAGON'S BREATH. The first shot to land ignites, a later one while it still burns
+// doubles it (pellets of one shot share lastShot, so a point-blank blast is still one stack).
+const BURN_T = 3, BURN_TICK = 0.5, BURN_DMG = 10, BURN_STACKS = 2;
+const _burning = [];
+function ignite(e) {
+  if (e.hp <= 0) return;
+  if (!(e.burnT > 0)) { e.burnN = 0; e.burnCD = BURN_TICK; e.burnShot = -1; }
+  if (e.burnShot !== lastShot) { e.burnN = Math.min(BURN_STACKS, e.burnN + 1); e.burnShot = lastShot; }
+  e.burnT = BURN_T;
+}
+// Runs outside the enemy loop, which may not lose anyone mid-walk.
+function updateBurns(dt) {
+  _burning.length = 0;
+  for (const e of enemies) if (e.burnT > 0) _burning.push(e);
+  for (const e of _burning) {
+    if (e.hp <= 0) continue;   // an earlier burn's blast got it
+    e.burnT -= dt; e.burnCD -= dt;
+    if (e.burnCD > 1e-6) continue;
+    e.burnCD += BURN_TICK;
+    burst(e.mesh.position, 0xff6a1a, 5 * e.burnN, 7, 0.24);
+    damageEnemy(e, BURN_DMG * e.burnN * mods.damage, null, false, null, null, 'SHOTGUN');
+  }
 }
 
 // BULWARK front shield: while up, shots coming at the front face are blocked.
@@ -3689,7 +3806,7 @@ function bulwarkStagger(e) {
 // within range for half damage. Never crits, never chains (called from fireWeapon,
 // not damageEnemy), and passes kw=null so bounce kills earn no style bonuses.
 const RICOCHET_RANGE = 14;
-function ricochetFrom(source, point, w) {
+function ricochetFrom(source, point, w, dmg) {
   let target = null, best = RICOCHET_RANGE;
   for (const e of enemies) {
     if (e === source) continue;
@@ -3698,7 +3815,7 @@ function ricochetFrom(source, point, w) {
   }
   if (!target) return;
   spawnTracer(point, target.mesh.position, w.color);
-  damageEnemy(target, w.damage * mods.damage * 0.5, target.mesh.position.clone(), false);
+  damageEnemy(target, dmg * mods.damage * 0.5, target.mesh.position.clone(), false);
 }
 
 // Chain lightning (epic): crits arc to up to 2 nearest other enemies within range
@@ -3800,12 +3917,13 @@ function killEnemy(enemy, kw, kdist, src) {
   state.stats.bestCombo = Math.max(state.stats.bestCombo, state.combo);
   medalSave.kills++;   // item 41 — lifetime tally, flushed at gameOver
   if (medalSave.kills >= 1000) awardMedal('exterminator');
-  if (isBoss) awardMedal('firstblood');
+  if (isBoss) { awardMedal('firstblood'); state.evoDue = true; }
   if (state.combo >= 6) awardMedal('hotstreak');
   // Favorite-weapon tally: direct hitscan kills carry the weapon (kw), rocket
   // splash carries src='ROCKET'. Upgrade kills (chain/ricochet/trail/nova/
   // volatile) and TRAIL_KW aren't weapons and don't count.
-  const wname = kw && weapons.includes(kw) ? kw.name : src === 'ROCKET' ? 'ROCKET' : null;
+  // Item 42: a burn is the shotgun's kill, and carries src='SHOTGUN'.
+  const wname = kw && weapons.includes(kw) ? kw.name : src === 'ROCKET' || src === 'SHOTGUN' ? src : null;
   if (wname) state.stats.wkills[wname] = (state.stats.wkills[wname] || 0) + 1;
   // ARSENAL: rocket splash tallies under 'ROCKET', which is weapons[2].name, so the same
   // map answers "killed with all three" without a second counter. The earned-check comes
@@ -3923,6 +4041,29 @@ function activateNova() {
   if (blastKills >= 3) awardMedal('nova');
 }
 
+// Splash around a point: full at the centre, nothing at the edge. True if it touched anyone.
+function splashDamage(pos, radius, dmg, src) {
+  let hitAny = false;
+  for (const e of [...enemies]) {
+    const d = e.mesh.position.distanceTo(pos);
+    if (d >= radius || e.hp <= 0) continue;   // hp: this blast's own cascade may have got there first
+    hitAny = true;
+    // splash doesn't care about facing, but a raised bulwark shield still halves it
+    damageEnemy(e, dmg * mods.damage * (1 - d / radius) * (e.type === 'bulwark' && e.shieldUp ? 0.5 : 1), null, false, null, null, src);
+  }
+  return hitAny;
+}
+// A rocket's splash, with the multi-kill tally DEMOLITIONIST reads (item 41).
+function rocketSplash(pos, radius, dmg) {
+  blastCounting = true; blastKills = 0;
+  const hitAny = splashDamage(pos, radius, dmg, 'ROCKET');
+  blastCounting = false;
+  if (blastKills >= 2) {
+    medalSave.rockets++;
+    if (medalSave.rockets >= 10) awardMedal('demolition');
+  }
+  return hitAny;
+}
 function explodeRocket(pos) {
   burst(pos, 0xff8a4a, 36, 26, 0.3);
   burst(pos, 0xffe23a, 18, 14, 0.18);
@@ -3930,22 +4071,41 @@ function explodeRocket(pos) {
   state.shake = Math.min(0.7, state.shake + 0.5);
   const w = weapons[2];
   const splash = w.splash * mods.splash;
-  let hitAny = false;
-  blastCounting = true; blastKills = 0;   // item 41 — DEMOLITIONIST multi-kill
-  for (const e of [...enemies]) {
-    const d = e.mesh.position.distanceTo(pos);
-    // splash doesn't care about facing, but a raised bulwark shield still halves it
-    if (d < splash) { hitAny = true; damageEnemy(e, w.damage * mods.damage * (1 - d / splash) * (e.type === 'bulwark' && e.shieldUp ? 0.5 : 1), null, false, null, null, 'ROCKET'); }
-  }
-  blastCounting = false;
-  if (blastKills >= 2) {
-    medalSave.rockets++;
-    if (medalSave.rockets >= 10) awardMedal('demolition');
-  }
-  if (hitAny) state.stats.hits++;
+  if (rocketSplash(pos, splash, w.damage)) state.stats.hits++;
+  if (mods.cluster) spawnBomblets(pos);
   // self splash if too close
   const pd = player.pos.distanceTo(pos);
   if (pd < splash * 0.7) damagePlayer(20 * (1 - pd / (splash * 0.7)), null, 'YOUR OWN ROCKET');
+}
+
+// Item 42 — CLUSTER PAYLOAD: four bomblets hop out in a ring and go off where they land. No
+// lights (four per rocket) and no self-damage: nobody can dodge where they fall.
+const bomblets = [], bombletPool = [];
+const BOMB_GEO = new THREE.IcosahedronGeometry(0.28, 0);
+const BOMBLET_MAT = new THREE.MeshBasicMaterial({ color: 0xffc83c });
+const BOMBLET_SPLASH = 4.5, BOMBLET_DMG = 45, BOMBLET_G = 30;
+function spawnBomblets(pos) {
+  const a0 = Math.random() * Math.PI / 2;
+  for (let i = 0; i < 4; i++) {
+    const m = bombletPool.pop() || new THREE.Mesh(BOMB_GEO, BOMBLET_MAT);
+    m.position.copy(pos); m.visible = true; scene.add(m);
+    const a = a0 + i * Math.PI / 2;
+    bomblets.push({ mesh: m, vx: Math.cos(a) * 11, vy: 7, vz: Math.sin(a) * 11, life: 0.8 });
+  }
+}
+function freeBomblet(b) { scene.remove(b.mesh); b.mesh.visible = false; bombletPool.push(b.mesh); }
+function updateBomblets(dt) {
+  for (let i = bomblets.length - 1; i >= 0; i--) {
+    const b = bomblets[i], p = b.mesh.position;
+    b.life -= dt; b.vy -= BOMBLET_G * dt;
+    p.x += b.vx * dt; p.y += b.vy * dt; p.z += b.vz * dt;
+    if (b.life > 0 && !(p.y <= 0.3 && b.vy < 0)) continue;
+    const r = BOMBLET_SPLASH * mods.splash;
+    burst(p, 0xffc83c, 16, 16, 0.2); spawnShockRing(p.x, p.z, 0xffa03c, r);
+    sfx.bomblet(); state.shake = Math.min(0.5, state.shake + 0.12);
+    rocketSplash(p, r, BOMBLET_DMG);
+    freeBomblet(b); bomblets.splice(i, 1);
+  }
 }
 
 // ===========================================================================
@@ -4205,6 +4365,7 @@ function update(dt) {
   // ----- firing -----
   const wantFire = isTouch ? touchFire : (mouseDown && (pointerLocked || probe.driven));
   if (W().kind === 'rail') updateRail(dt, wantFire);
+  else if (mods.phaseBeam && currentWeapon === 0) updateBeam(wantFire);
   else if (wantFire) fireWeapon();
 
   // ----- enemies -----
@@ -4505,6 +4666,7 @@ function update(dt) {
     if ((e.type === 'chaser' || e.type === 'splitter') && t - e._cool < CONTACT_CD) e.vis.setState('attack', (t - e._cool) / CONTACT_CD);
   }
   if (detonating.length) detonateExploders();
+  updateBurns(dt);
   // boss health bar
   const boss = enemies.find(e => e.type === 'boss');
   if (boss) {
@@ -4560,6 +4722,8 @@ function update(dt) {
       freeRocket(r); rockets.splice(i, 1);
     }
   }
+
+  updateBomblets(dt);
 
   // ----- enemy shots -----
   for (let i = enemyShots.length - 1; i >= 0; i--) {
@@ -5286,7 +5450,7 @@ function escapeHtml(s) {
 function togglePause() { if (state.paused) resumeGame(); else pauseGame(); }
 function pauseGame() {
   if (!state.running || state.paused) return;
-  state.paused = true; setCharge(0);   // or the release would fire on resume
+  state.paused = true; releaseTrigger();   // or the release would fire on resume
   if (!isTouch) document.exitPointerLock();
   startCard.classList.add('hidden'); overCard.classList.add('hidden');
   pauseCard.classList.remove('hidden'); overlay.classList.remove('hidden');
@@ -5312,6 +5476,7 @@ function resetGame() {
   gibs.forEach(freeGib); gibs.length = 0;   // item 50: restarting mid-explosion returns every chunk
   scorchDecals.forEach(d => { d.life = 0; d.mesh.visible = false; }); scorchIdx = 0;
   rockets.forEach(freeRocket); rockets.length = 0;
+  bomblets.forEach(freeBomblet); bomblets.length = 0;
   enemyShots.forEach(freeEnemyShot); enemyShots.length = 0;
   pickups.forEach(disposePickup); pickups.length = 0;
 
@@ -5319,7 +5484,7 @@ function resetGame() {
   player.yaw = Math.PI; player.pitch = 0;
   player.maxHp = 100; player.hp = 100; player.onGround = true; player.invuln = 0;
 
-  setCharge(0); grantRailgun();   // before the mags are sized
+  releaseTrigger(); grantRailgun();   // before the mags are sized
   mods = baseMods(); applyMagMod();
   trailSegs.forEach(freeTrailSeg); trailSegs.length = 0; dashTrailT = 0;
   waspTrail.forEach(freeWaspTrail); waspTrail.length = 0;
@@ -5329,7 +5494,7 @@ function resetGame() {
   novaRing.visible = novaShell.visible = false; novaLight.intensity = 0;
   updateUltUI();
   ui.bossWrap.style.display = 'none'; ui.bossFill.classList.remove('enraged');
-  upgradeEl.classList.add('hidden'); upgradeChoices = [];
+  upgradeEl.className = 'hidden'; upgradeChoices = [];   // item 42: drops `evolve` too
 
   weapons[0].mag = weapons[0].magSize; weapons[0].reserve = Infinity;
   weapons[1].mag = weapons[1].magSize; weapons[1].reserve = 24;
@@ -5352,6 +5517,7 @@ function resetGame() {
   // player is parked at (0, EYE, 30) forty lines up, before this runs. The `arena`
   // scenario resets from SCATTER's centre block precisely so that ordering is a check
   // rather than a comment.
+  state.evoDue = false; state.beamTick = 0;
   state.nextMutator = null; snapLayout(1, null);
   setMood(1, true);   // item 28: snap arena mood back to the wave-1 baseline on restart
   resetEnv();         // item 31: settle trims/caps/dust glitch state to idle
@@ -5399,7 +5565,7 @@ function startGame() {
   startWave(1);
 }
 function gameOver() {
-  state.running = false; state.paused = false; setCharge(0);
+  state.running = false; state.paused = false; releaseTrigger();
   state.mutator = null;   // death mid-mutator must not leak into the next run
   hideBossCard(true);     // dying mid-intro must not leave the card glowing behind the death card
   hideOverdriveBanner(true);   // item 47: same, for an OVERDRIVE announce still on screen
@@ -5536,10 +5702,10 @@ window.__probe = {
   get reloading()     { return reloading; },
   // --- pooled entities: every live list and its free list, for the leak probes ---
   live:  { enemies, particles, tracers, dmgNumbers, shockRings, flashes, gibs,
-           trailSegs, waspTrail, rockets, enemyShots, pickups, mortarMarks, dying,
+           trailSegs, waspTrail, rockets, bomblets, enemyShots, pickups, mortarMarks, dying,
            ...Object.fromEntries(MODEL_TYPES.map(k => [k + 'Vis', visLive[k]])) },
   pools: { particlePool, tracerPool, dmgNumberPool, shockRingPool, flashPool, gibPool,
-           trailSegPool, waspTrailPool, rocketPool, enemyShotPool, mortarMarkPool,
+           trailSegPool, waspTrailPool, rocketPool, bombletPool, enemyShotPool, mortarMarkPool,
            ...Object.fromEntries(MODEL_TYPES.map(k => [k + 'VisPool', visPool[k]])) },
   // Item 89 — the GPU resources this module creates ONCE and never disposes, plus the
   // composer that owns every post-processing render target. The playtest's leak check
@@ -5559,7 +5725,7 @@ window.__probe = {
   // load lands, after this object is built, and a spread taken at boot would miss them.
   get gpuShared() {
     return [PILLAR_GEO, TRACER_GEO, TRACER_TEX, PARTICLE_GEO, SHOCK_GEO, SCORCH_GEO, SCORCH_TEX,
-            GIB_GEO, TRAIL_GEO, ROCKET_GEO, ENEMY_SHOT_GEO, PICKUP_BEACON_GEO, BEACON_ALPHA,
+            GIB_GEO, TRAIL_GEO, ROCKET_GEO, BOMB_GEO, ENEMY_SHOT_GEO, PICKUP_BEACON_GEO, BEACON_ALPHA,
             MORTAR_RING_GEO, MORTAR_ZONE_GEO, FLASH_TEX, flashTex, ...SHARED_ENEMY_GEO, composer];
   },
   // Item 102 — the model load. `settled` gates the start; each type's `look` says what it is
