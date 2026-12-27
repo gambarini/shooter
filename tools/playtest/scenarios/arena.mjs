@@ -263,22 +263,26 @@ export default async function arena(ctx) {
   // ---- 4b. the floor grid and the dust (item 83) ----------------------------
   // The same promise for the surfaces: pure in n, carried over on the mood curve and not
   // popped, wave 1 exactly what shipped, and a restart mid-transition straight back to it.
-  const tex = await ctx.eval(`return (async () => { const p = window.__probe, frame = () => new Promise(r => requestAnimationFrame(() => r()));
+  // Eight sim steps to a drawn frame, and one eval per wave: CI draws on the CPU, a few frames a
+  // second, and 200 drawn frames in one eval ran past the 30 s a CDP call is allowed.
+  // `enter` ends any slow motion: a boss wave opens in it, and it stretches the next transition.
+  const TEX = `const p = window.__probe, frames = async n => { for (; n > 0; n--) await new Promise(r => requestAnimationFrame(() => r())); };
     const cut = v => +v.toFixed(6);            // a lerp's far end is its target give or take 1e-17
     const now = () => { const t = p.texture; return { grid: t.grid.map(cut), drift: cut(t.drift), dust: cut(t.dust) }; };
-    const read = () => JSON.stringify(now());
-    p.fn.startGame(); ${PARK}
-    const out = { one: now(), waves: {}, again: [] };
-    const settle = async n => { p.state.nextMutator = null; p.fn.startWave(n); p.state.mutator = null; ${PARK}
-      p.fixedDt = 0.05; for (let i = 0; i < 40; i++) await frame(); return read(); };
-    for (const n of [3, 7, 12]) out.waves[n] = await settle(n);
-    await settle(5); for (const n of [12, 3]) if (await settle(n) !== out.waves[n]) out.again.push(n);
-    p.fn.startWave(12); ${PARK}
-    p.fixedDt = 0; await frame(); out.start = read();
-    p.fixedDt = 0.05; for (let i = 0; i < 16; i++) await frame(); p.fixedDt = 0; out.mid = now();
-    p.fn.startGame(); ${PARK} out.restart = read();
+    const enter = n => { p.state.nextMutator = null; p.fn.startWave(n); p.state.mutator = null; ${PARK} p.turbo = 8;
+      p.state.slowmo = 0; };`;
+  const texEval = body => ctx.eval(`return (async () => { ${TEX} ${body} })();`, { awaitPromise: true });
+  const settle = async n => JSON.stringify(await texEval(`enter(${n}); p.fixedDt = 0.05; await frames(6); return now();`));
+  const tex = { waves: {}, again: [] };
+  tex.one = await texEval(`p.fn.startGame(); ${PARK} return now();`);
+  for (const n of [3, 7, 12]) tex.waves[n] = await settle(n);
+  await settle(5);
+  for (const n of [12, 3]) if (await settle(n) !== tex.waves[n]) tex.again.push(n);
+  Object.assign(tex, await texEval(`p.fixedDt = 0; enter(12); await frames(1); const start = JSON.stringify(now());
+    p.fixedDt = 0.05; await frames(2); p.fixedDt = 0; const mid = now();
+    p.fn.startGame(); ${PARK} const restart = JSON.stringify(now());
     p.fixedDt = null; p.turbo = ${ctx.cfg.turbo};
-    return out; })();`, { awaitPromise: true });
+    return { start, mid, restart };`));
   const T = n => JSON.parse(tex.waves[n]), inside = (v, a, b) => v > Math.min(a, b) && v < Math.max(a, b);
   ctx.check('arena: wave 1 has the grid and dust the game shipped with',
             JSON.stringify(tex.one) === '{"grid":[2.5,2.5,1],"drift":0.03,"dust":0.12}', JSON.stringify(tex.one));
