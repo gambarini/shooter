@@ -152,9 +152,28 @@ async function touchButtons(ctx) {
         if (innerHeight < 480 && meet(b.r, map)) bad.push(b.id + ' over the minimap');
         for (const o of all) if (o.id > b.id && meet(o.r, b.r)) bad.push(b.id + ' on ' + o.id);
       }
+      // Item 114 — and in landscape nothing a thumb rests on, and no other readout, may cover a
+      // readout. Measured at the widest each gets: evolved name, full magazine, OVERDRIVE, a boss.
+      const hud = [];
+      if (innerHeight < 480) {
+        const $ = id => document.getElementById(id);
+        $('weaponname').textContent = "DRAGON'S BREATH"; $('odmul').classList.add('on'); $('bosswrap').style.display = 'block';
+        const text = id => { const g = document.createRange(); g.selectNodeContents($(id)); return g.getBoundingClientRect(); };
+        const reads = ['weaponname', 'ammo', 'score', 'wave', 'healthwrap', 'dashwrap', 'ultwrap', 'grenwrap', 'minimap']
+          .map(id => ({ id, r: id === 'weaponname' || id === 'ammo' ? text(id) : $(id).getBoundingClientRect() }));
+        const over = [...all, { id: 'stickbase', r: $('stickbase').getBoundingClientRect() }];
+        for (const t of reads) {
+          if (!t.r.width || t.r.left < 0 || t.r.top < 0 || t.r.right > innerWidth || t.r.bottom > innerHeight) hud.push(t.id + ' not on screen');
+          for (const b of over) if (meet(b.r, t.r)) hud.push(b.id + ' over ' + t.id);
+          for (const u of reads) if (u.id > t.id && meet(u.r, t.r)) hud.push(t.id + ' on ' + u.id);
+          if (t.id !== 'minimap' && meet($('bosswrap').getBoundingClientRect(), t.r)) hud.push('boss bar on ' + t.id);
+        }
+        $('odmul').classList.remove('on'); $('bosswrap').style.display = '';
+      }
       const n = document.getElementById('ultBtn').getBoundingClientRect();
-      return { n: all.length, bad, x: n.x + n.width / 2, y: n.y + n.height / 2 };`);
+      return { n: all.length, bad, hud, x: n.x + n.width / 2, y: n.y + n.height / 2 };`);
     ctx.check(`${name}: every touch button is on screen and clear of the rest`, r.n === 9 && !r.bad.length, r.bad.join(', ') || `${r.n} buttons`);
+    if (height < 480) ctx.check(`${name}: no thumb and no readout covers a readout`, !r.hud.length, r.hud.join(', ') || 'all clear');
     if (r.y > 0) {
       await ctx.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: r.x, y: r.y }] });
       await ctx.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
