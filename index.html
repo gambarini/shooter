@@ -909,13 +909,30 @@ const odDepth = n => (n >= OVERDRIVE_WAVE ? Math.min(1, (n - OVERDRIVE_WAVE) / 1
 // x1.5 on entry, +0.1 per wave after. Multiplies every score gain — kills AND style
 // bonuses — and stacks multiplicatively with a mutator's scoreMul, per spec.
 const odScoreMul = n => (n >= OVERDRIVE_WAVE ? 1.5 + (n - OVERDRIVE_WAVE) * 0.1 : 1);
+// ---------------------------------------------------------------------------
+// Floor grid and dust (item 83) — the arena's texture, re-cut every wave on the same curve as
+// its colour. Pure in n, like the rest. Seven rows, so the cycle drifts against the 5-wave
+// boss beat and the 15-wave hue; row 0 is the floor and air the game shipped with, and wave
+// 1 must stay exactly that. grid: cell size in x, cell size in z, line width. The cells stay
+// between 1.75 and 5 m: tighter than that and the far half of the floor closes into a haze.
+const TEXTURES = [
+  { grid: [2.5,  2.5,  1],    drift:  0.03 },
+  { grid: [3.5,  3.5,  1.3],  drift: -0.05 },
+  { grid: [5,    2.5,  1.2],  drift:  0.09 },    // long tiles
+  { grid: [2,    2,    1],    drift: -0.03 },
+  { grid: [2.5,  5,    1.2],  drift:  0.07 },    // the same, turned
+  { grid: [5,    5,    1.6],  drift: -0.11 },    // big slabs, heavy joints
+  { grid: [1.75, 3.5,  1],    drift:  0.05 },    // bricks
+];
+const DUST_OPACITY = 0.12;                              // at the base fog density
+let dustDrift = TEXTURES[0].drift;                      // rad/s, live; updateEnv turns the cloud by it
 function makeMood() {
   return { pink: new THREE.Color(), cyan: new THREE.Color(), fog: new THREE.Color(),
            key: new THREE.Color(), fogDensity: 0, ambient: 0,
            // item 51 sector surfaces — carried through the same from→to lerp
            trim: new THREE.Color(), cap: new THREE.Color(), wall: new THREE.Color(),
            pillar: new THREE.Color(), gridA: new THREE.Color(), gridB: new THREE.Color(),
-           sky: new THREE.Color() };
+           sky: new THREE.Color(), grid: new THREE.Vector3(), drift: 0 };
 }
 const moodFrom = makeMood(), moodTo = makeMood();
 let moodT = MOOD_DUR;                                   // start settled (lights hold base)
@@ -945,6 +962,8 @@ function computeMood(n, mut, out) {
   // lights-and-fog only, exactly as they were before sectors existed.
   out.trim.copy(S.trim); out.cap.copy(S.cap); out.wall.copy(S.wall); out.pillar.copy(S.pillar);
   out.gridA.copy(S.gridA); out.gridB.copy(S.gridB); out.sky.copy(S.sky);
+  const T = TEXTURES[Math.max(0, n - 1) % TEXTURES.length];
+  out.grid.fromArray(T.grid); out.drift = T.drift;
   // Item 47 — OVERDRIVE runs BEFORE the boss and mutator branches on purpose: both of
   // those rewrite key and fog outright, so a mutator hard-shift still wins the arena
   // exactly as it did before, while the overdrive heat persists through every other wave
@@ -1014,6 +1033,11 @@ function applyMood(k) {
   pillarMat.emissive.lerpColors(moodFrom.pillar, moodTo.pillar, e);
   gridUniforms.uGridA.value.lerpColors(moodFrom.gridA, moodTo.gridA, e);
   gridUniforms.uGridB.value.lerpColors(moodFrom.gridB, moodTo.gridB, e);
+  gridUniforms.uGrid.value.lerpVectors(moodFrom.grid, moodTo.grid, e);
+  dustDrift = moodFrom.drift + (moodTo.drift - moodFrom.drift) * e;
+  // The air thickens with the fog. Squared, because the fog also hides the motes it thickens.
+  const thick = scene.fog.density / baseFogDensity;
+  dust.material.opacity = DUST_OPACITY * thick * thick;
   _secB.lerpColors(moodFrom.sky, moodTo.sky, e);
   skyStarMat.color.copy(_secB); skyWinMat.color.copy(_secB); skyGlowMat.color.copy(_secB);
 }
@@ -1032,6 +1056,7 @@ function setMood(n, instant) {
   moodFrom.gridA.copy(gridUniforms.uGridA.value);
   moodFrom.gridB.copy(gridUniforms.uGridB.value);
   moodFrom.sky.copy(skyStarMat.color);
+  moodFrom.grid.copy(gridUniforms.uGrid.value); moodFrom.drift = dustDrift;
   moodT = instant ? MOOD_DUR : 0;
   if (instant) applyMood(1);
 }
@@ -1065,6 +1090,7 @@ const gridUniforms = {
   // setRGB, not a hex: these are the exact linear floats the shader used to hardcode.
   uGridA:   { value: new THREE.Color().setRGB(0, 0.94, 1) },
   uGridB:   { value: new THREE.Color().setRGB(1, 0.18, 0.53) },
+  uGrid:    { value: new THREE.Vector3().fromArray(TEXTURES[0].grid) },   // item 83: cell x, cell z, line width
 };
 const grid = new THREE.Mesh(
   new THREE.PlaneGeometry(ARENA * 2, ARENA * 2),
@@ -1082,13 +1108,14 @@ const grid = new THREE.Mesh(
       uniform float uTime;
       uniform vec3 uGridA;                      // sector line color (item 51)
       uniform vec3 uGridB;                      // sector ripple-wash color
+      uniform vec3 uGrid;                       // cell x, cell z, line width (item 83)
       uniform vec4 uRipples[${GRID_RIPPLES}];   // xy = origin, z = birth time, w = strength
       varying vec3 vWorld;
       void main() {
-        // grid lines, cell 2.5 (matches the old GridHelper: 140 / 56), fwidth-antialiased
-        vec2 g = vWorld.xz / 2.5;
+        // grid lines, fwidth-antialiased. Wave 1's cell is 2.5 (the old GridHelper: 140 / 56)
+        vec2 g = vWorld.xz / uGrid.xy;
         vec2 f = abs(fract(g - 0.5) - 0.5) / fwidth(g);
-        float line = 1.0 - min(min(f.x, f.y), 1.0);
+        float line = 1.0 - min(min(f.x, f.y) / uGrid.z, 1.0);
         float fade = exp(-distance(vWorld, cameraPosition) * 0.022);
         float pulse = 0.85 + 0.15 * sin(uTime * 1.3);
         float rip = 0.0;
@@ -1467,7 +1494,7 @@ const dust = (() => {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   const p = new THREE.Points(geo, new THREE.PointsMaterial({
-    color: 0x8fdfff, size: 0.4, transparent: true, opacity: 0.12,
+    color: 0x8fdfff, size: 0.4, transparent: true, opacity: DUST_OPACITY,
     depthWrite: false, blending: THREE.AdditiveBlending, fog: true }));
   p.frustumCulled = false;   // rotating + bobbing near origin would clip its own bounds
   scene.add(p);
@@ -1487,8 +1514,8 @@ function resetEnv() {
 function updateEnv(dt) {
   envTime += dt;
   const et = envTime;
-  // --- dust: slow yaw + a gentle vertical bob (whole cloud, 1 draw call) ------
-  dust.rotation.y += dt * 0.03;
+  // --- dust: this wave's yaw + a gentle vertical bob (whole cloud, 1 draw call) -
+  dust.rotation.y += dt * dustDrift;
   dust.position.y = Math.sin(et * 0.18) * 0.6;
 
   const between = state.betweenWaves > 0 || state.choosing;
@@ -6077,6 +6104,8 @@ window.__probe = {
   // name and the wave it was built for, which is what makes "pure function of n" checkable.
   obstacles,
   get arena() { return { name: layoutName, wave: layoutWave, count: obstacles.length }; },
+  // Item 83 — the live floor pattern and air, wherever the wave transition has got to.
+  get texture() { return { grid: gridUniforms.uGrid.value.toArray(), drift: dustDrift, dust: dust.material.opacity }; },
   // The mutator table, so a harness can force a specific one through `state.nextMutator`
   // instead of re-rolling wave 7 until the seed hands it the one under test.
   MUTATORS,

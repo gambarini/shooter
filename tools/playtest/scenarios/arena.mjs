@@ -260,6 +260,39 @@ export default async function arena(ctx) {
   ctx.check('arena: the same wave is always the same floor', drifted.length === 0,
             drifted.length ? `drifted: ${drifted.join(',')}` : 'waves 2,6,11,16,22 re-entered');
 
+  // ---- 4b. the floor grid and the dust (item 83) ----------------------------
+  // The same promise for the surfaces: pure in n, carried over on the mood curve and not
+  // popped, wave 1 exactly what shipped, and a restart mid-transition straight back to it.
+  const tex = await ctx.eval(`return (async () => { const p = window.__probe, frame = () => new Promise(r => requestAnimationFrame(() => r()));
+    const cut = v => +v.toFixed(6);            // a lerp's far end is its target give or take 1e-17
+    const now = () => { const t = p.texture; return { grid: t.grid.map(cut), drift: cut(t.drift), dust: cut(t.dust) }; };
+    const read = () => JSON.stringify(now());
+    p.fn.startGame(); ${PARK}
+    const out = { one: now(), waves: {}, again: [] };
+    const settle = async n => { p.state.nextMutator = null; p.fn.startWave(n); p.state.mutator = null; ${PARK}
+      p.fixedDt = 0.05; for (let i = 0; i < 40; i++) await frame(); return read(); };
+    for (const n of [3, 7, 12]) out.waves[n] = await settle(n);
+    await settle(5); for (const n of [12, 3]) if (await settle(n) !== out.waves[n]) out.again.push(n);
+    p.fn.startWave(12); ${PARK}
+    p.fixedDt = 0; await frame(); out.start = read();
+    p.fixedDt = 0.05; for (let i = 0; i < 16; i++) await frame(); p.fixedDt = 0; out.mid = now();
+    p.fn.startGame(); ${PARK} out.restart = read();
+    p.fixedDt = null; p.turbo = ${ctx.cfg.turbo};
+    return out; })();`, { awaitPromise: true });
+  const T = n => JSON.parse(tex.waves[n]), inside = (v, a, b) => v > Math.min(a, b) && v < Math.max(a, b);
+  ctx.check('arena: wave 1 has the grid and dust the game shipped with',
+            JSON.stringify(tex.one) === '{"grid":[2.5,2.5,1],"drift":0.03,"dust":0.12}', JSON.stringify(tex.one));
+  ctx.check('arena: waves 3, 7 and 12 each have their own grid and drift',
+            new Set([3, 7, 12].map(n => T(n).grid.join())).size === 3 && new Set([3, 7, 12].map(n => T(n).drift)).size === 3,
+            Object.values(tex.waves).join(' '));
+  ctx.check('arena: the dust thickens as the run climbs', 0.12 < T(3).dust && T(3).dust < T(7).dust && T(7).dust < T(12).dust,
+            [3, 7, 12].map(n => T(n).dust.toFixed(3)).join(' '));
+  ctx.check('arena: the same wave always has the same texture', !tex.again.length, tex.again.length ? `drifted: ${tex.again}` : 'waves 12 and 3 re-entered');
+  ctx.check('arena: the texture changes over the transition, not at once', tex.start === tex.waves[3] &&
+            inside(tex.mid.grid[0], T(3).grid[0], T(12).grid[0]) && inside(tex.mid.drift, T(3).drift, T(12).drift),
+            `${tex.start} -> ${JSON.stringify(tex.mid)}`);
+  ctx.check('arena: a restart mid-transition is back on wave 1\'s texture', tex.restart === JSON.stringify(tex.one), tex.restart);
+
   // ---- 5. nothing rises through the player or a pickup ----------------------
   // Pickups persist across waves and spawnRandomPickup only avoids obstacles at spawn
   // time, so a box CAN want the ground a player or a pickup is already standing on. Park
