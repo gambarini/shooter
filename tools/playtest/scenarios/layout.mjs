@@ -130,7 +130,46 @@ async function clickAt(ctx, r) {
   await ctx.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 });
 }
 
+// Item 113 — the touch buttons themselves. NOVA spent its life above the top edge of every
+// phone held sideways, and no check looked. In each size every button must be on screen, be the
+// thing a thumb there hits, and overlap no other; the RAILGUN's is included, so all nine show.
+const PHONES = [['landscape 844x390', 844, 390], ['small landscape 667x375', 667, 375], ['portrait 390x844', 390, 844]];
+async function touchButtons(ctx) {
+  for (const [name, width, height] of PHONES) {
+    await ctx.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true });
+    await ctx.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    await ctx.eval(`localStorage.setItem('neonstrike.railgun', '1'); return true;`);
+    await ctx.reload();
+    const r = await ctx.eval(`const p = window.__probe; p.driven = true; p.fn.startGame(); p.state.toSpawn = 1; p.state.spawnTimer = 1e9; p.state.ult = 100;
+      const all = [...document.querySelectorAll('.tbtn')].map(e => ({ e, id: e.id, r: e.getBoundingClientRect() })).filter(b => b.r.width);
+      const map = document.getElementById('minimap').getBoundingClientRect(), cross = document.getElementById('crosshair').getBoundingClientRect();
+      const meet = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+      const bad = [];
+      for (const b of all) {
+        if (b.r.left < 0 || b.r.top < 0 || b.r.right > innerWidth || b.r.bottom > innerHeight) bad.push(b.id + ' off screen');
+        else if (document.elementFromPoint(b.r.x + b.r.width / 2, b.r.y + b.r.height / 2) !== b.e) bad.push(b.id + ' covered');
+        if (meet(b.r, cross)) bad.push(b.id + ' over the crosshair');
+        if (innerHeight < 480 && meet(b.r, map)) bad.push(b.id + ' over the minimap');
+        for (const o of all) if (o.id > b.id && meet(o.r, b.r)) bad.push(b.id + ' on ' + o.id);
+      }
+      const n = document.getElementById('ultBtn').getBoundingClientRect();
+      return { n: all.length, bad, x: n.x + n.width / 2, y: n.y + n.height / 2 };`);
+    ctx.check(`${name}: every touch button is on screen and clear of the rest`, r.n === 9 && !r.bad.length, r.bad.join(', ') || `${r.n} buttons`);
+    if (r.y > 0) {
+      await ctx.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: r.x, y: r.y }] });
+      await ctx.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    }
+    await ctx.waitFor('window.__probe.state.ult < 100', { timeout: 3000, poll: 50, label: 'NOVA' }).catch(() => {});
+    ctx.check(`${name}: NOVA fires from its button`, await ctx.eval('return window.__probe.state.ult < 100;'));
+    const shot = await ctx.send('Page.captureScreenshot', { format: 'png' });
+    mkdirSync(OUT, { recursive: true });
+    writeFileSync(join(OUT, `layout-touch-${width}x${height}.png`), Buffer.from(shot.data, 'base64'));
+  }
+}
+
 export default async function layout(ctx) {
+  await touchButtons(ctx);
+  await ctx.eval(`localStorage.removeItem('neonstrike.railgun'); return true;`);
   const bands = [];
   for (const vp of VIEWPORTS) {
     await ctx.send('Emulation.setDeviceMetricsOverride',

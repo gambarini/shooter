@@ -442,6 +442,26 @@
   #swapBtn { bottom:160px; right:185px; width:64px; height:64px; font-size:11px; }
   #railBtn { bottom:240px; right:185px; width:64px; height:64px; font-size:12px;
              border-color:rgba(176,107,255,.7); background:rgba(36,0,60,.4); color:#e6d4ff; }
+  #dashBtn { bottom:315px; right:70px; width:64px; height:64px; font-size:12px; }
+  #ultBtn { bottom:395px; right:100px; width:64px; height:64px; font-size:12px;
+            border-color:rgba(255,46,136,.6); background:rgba(60,0,30,.4); color:#ffd0e2; }
+  #grenBtn { bottom:320px; right:160px; width:64px; height:64px; font-size:11px; }
+  #bankBtn { bottom:240px; right:265px; width:64px; height:64px; font-size:12px;
+             border-color:rgba(255,190,60,.7); background:rgba(60,36,0,.4); color:#ffe9a8; }
+  /* Item 113 — a phone on its side is about 390px tall, and the column above needs 459. Three
+     short rows instead, left of the minimap (right 28..188) wherever they reach its height. */
+  @media (max-height: 480px) {
+    #reloadBtn, #swapBtn, #dashBtn, #grenBtn, #railBtn, #ultBtn, #bankBtn { width:60px; height:60px; }
+    #fireBtn   { bottom:22px; right:30px; }
+    #jumpBtn   { bottom:20px; right:152px; }
+    #reloadBtn { bottom:20px; right:230px; }
+    #swapBtn   { bottom:20px; right:298px; }
+    #dashBtn   { bottom:100px; right:194px; }
+    #grenBtn   { bottom:100px; right:262px; }
+    #railBtn   { bottom:100px; right:330px; }
+    #ultBtn    { bottom:172px; right:192px; }
+    #bankBtn   { bottom:172px; right:256px; }
+  }
 
   /* Settings / pause */
   #settings { display:flex; flex-direction:column; gap:14px; align-items:stretch; text-align:left;
@@ -565,10 +585,10 @@
   <div id="stickbase"><div id="stickknob"></div></div>
   <div class="tbtn" id="fireBtn">FIRE</div>
   <div class="tbtn" id="jumpBtn">JUMP</div>
-  <div class="tbtn" id="dashBtn" style="bottom:315px; right:70px; width:64px; height:64px; font-size:12px;">DASH</div>
-  <div class="tbtn" id="ultBtn" style="bottom:395px; right:100px; width:64px; height:64px; font-size:12px; border-color:rgba(255,46,136,.6); background:rgba(60,0,30,.4); color:#ffd0e2;">NOVA</div>
-  <div class="tbtn" id="grenBtn" style="bottom:320px; right:160px; width:64px; height:64px; font-size:11px;">GREN</div>
-  <div class="tbtn" id="bankBtn" style="bottom:240px; right:265px; width:64px; height:64px; font-size:12px; border-color:rgba(255,190,60,.7); background:rgba(60,36,0,.4); color:#ffe9a8;">BANK</div>
+  <div class="tbtn" id="dashBtn">DASH</div>
+  <div class="tbtn" id="ultBtn">NOVA</div>
+  <div class="tbtn" id="grenBtn">GREN</div>
+  <div class="tbtn" id="bankBtn">BANK</div>
   <div class="tbtn" id="reloadBtn">RELOAD</div>
   <div class="tbtn" id="swapBtn">SWAP</div>
   <div class="tbtn rail-only" id="railBtn">RAIL</div>
