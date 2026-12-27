@@ -495,6 +495,12 @@ artillery's rage tint, volley swell and materialize. Five things it must keep do
   that a staged change is VISIBLE before trusting a green: the shooter's charged core is
   inside its hull, so a change to its swell scores a true 0.000.
 
+**The gun** (item 81). It hangs off the camera, so it was at the same spot in every pose and a
+change to it failed them all without one naming it. The arena and lineup poses hide it through
+`__probe.fn.showGun`, and four `weapon-*` poses hold one gun each against the sky, at the
+lineup's thresholds. A baseline older than the hook keeps its gun in every pose, and so does the
+build under test; the run logs that.
+
 PNGs land in `.playtest/ab-*.png` on failure only — `-baseline` is the ref, `-current` is
 the working tree. The number says something changed; the picture says what. `--save-poses`
 additionally writes `ab-pose-<name>.png` for every pose on a pass, from the build under test;

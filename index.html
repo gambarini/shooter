@@ -6145,7 +6145,12 @@ window.__probe = {
         // whatever phase each page happened to be at, which swamped the visual A/B's
         // signal. resetEnv() settles trims, caps and dust and zeroes that clock, so the A/B
         // scenario can pin the environment the same way it pins state.time.
-        resetEnv },
+        resetEnv,
+        // Item 81 — take the gun out of the picture, so the A/B's arena poses are about the
+        // arena. The models only, never the `gun` group: it carries the muzzle light, and a
+        // change in the number of lights recompiles every lit material. The next
+        // selectWeapon puts a model back.
+        showGun: on => weaponModels.forEach((m, i) => { m.visible = on && i === currentWeapon; }) },
   // Item 64 — the boss intro is a module-level countdown driven from animate(), so it is
   // the one hostile moment the chaos scenario cannot see from state, mods or the DOM: the
   // card is hidden by gameOver() while the timer (and the FOV punch it owns) keeps running.

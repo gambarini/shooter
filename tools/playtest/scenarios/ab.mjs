@@ -119,6 +119,15 @@ const POSES = [
   { name: 'spawn-corner', at: [40, 40],    look: [-ARENA, 4, -ARENA] },
 ];
 
+// The gun, on its own (item 81). It rides the camera, so it used to sit at the same place in
+// every pose above and every lineup pose: a change to it failed all of them, and none said it
+// was the gun. Those poses now hide it (`__probe.fn.showGun`) and these guard it, one per
+// weapon, held up against the sky so nearly nothing else is in the frame. Against a baseline
+// without the hook the gun stays in every pose of BOTH builds, for the reason clocks are
+// pinned on both or neither.
+const WEAPON_POSES = ['blaster', 'shotgun', 'rocket', 'rail'].map((name, weapon) =>
+  ({ name: `weapon-${name}`, weapon, at: [0, EYE_Z], look: [0, 30, EYE_Z + 20] }));
+
 // Set up a run that will never move: no spawn queue, no pickup timer, the player parked.
 // `state.time` is pinned per capture so the grid shader's own pulse (0.85 + 0.15*sin(t))
 // is at the same phase in both builds — otherwise the brightest thing in five of these six
@@ -151,8 +160,10 @@ const ARM = `const p = window.__probe;
 // asymmetry put A at phase 0 and B at whatever phase it had reached, worth up to 1.1 MAD on
 // a trim-heavy pose — a red check on nothing. Two unpinned pages photographed on the same
 // capture schedule land on the same phase by construction, and measure 0.004.
-const pose = (pz, pin) => `const p = window.__probe;
+const pose = (pz, pin, hideGun) => `const p = window.__probe;
   ${HOLD}
+  ${pz.weapon === undefined ? '' : `p.fn.selectWeapon(${pz.weapon});`}
+  ${hideGun ? `p.fn.showGun(${pz.weapon !== undefined});` : ''}
   ${pin ? `p.fn.resetEnv();
   p.state.time = ${PIN_TIME};
   p.fixedDt = 0;` : '// unpinned: the baseline cannot hold its clocks, so this build does not either'}
@@ -306,11 +317,14 @@ export const LINEUP = `return (async () => { const p = window.__probe;
 const LINEUP_KINDS = ['boss-artillery', 'boss-melee', 'bulwark', 'chaser', 'elite-SHIELDED', 'elite-SWIFT',
                       'elite-VOLATILE', 'exploder', 'mini', 'shooter', 'siege-mini', 'splitter', 'wasp'];
 
-const limits = pz => LINEUP_POSES.includes(pz) ? { mad: LINEUP_THRESHOLD, tile: LINEUP_TILE_THRESHOLD }
+// The weapon poses are as still as the lineup and a change to one box of a gun is as small, so
+// they share its pair.
+const limits = pz => LINEUP_POSES.includes(pz) || WEAPON_POSES.includes(pz) ? { mad: LINEUP_THRESHOLD, tile: LINEUP_TILE_THRESHOLD }
                                                : { mad: THRESHOLD, tile: TILE_THRESHOLD };
 
 // Aim, then let two frozen frames pass so the camera the look target moved is the one drawn.
-const lineupLook = pz => `const p = window.__probe;
+const lineupLook = (pz, hideGun) => `const p = window.__probe;
+  ${hideGun ? 'p.fn.showGun(false);' : ''}
   p.lookAt(${pz.look[0]}, ${pz.look[1]}, ${pz.look[2]});
   return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true))));`;
 
@@ -362,13 +376,21 @@ async function goto(ctx, url, label) {
 // Every pose, on whatever build is currently loaded. `save` writes each frame to
 // .playtest/ (--save-poses) — a pose that frames nothing is a check that can never fail,
 // and the only way to know which is which is to look (item 79).
-async function capture(ctx, { pin, save = false, url, label } = {}) {
+async function capture(ctx, { pin, hideGun, guns, save = false, url, label } = {}) {
+  // The railgun has to be owned before a run starts, and ownership is read at boot.
+  await ctx.eval(`localStorage.setItem('neonstrike.railgun', '1'); return true;`);
+  await goto(ctx, url, label);
   await ctx.eval(ARM);
   const sigs = {};
-  for (const pz of POSES) {
-    await ctx.eval(pose(pz, false));   // place the camera with the sim still running...
+  for (const pz of [...POSES, ...guns]) {
+    await ctx.eval(pose(pz, false, hideGun));   // place the camera with the sim still running...
     await sleep(120);                  // ...so the camera, the gun sway and the mood settle
-    await ctx.eval(pose(pz, pin));     // then pin + freeze, in one turn
+    await ctx.eval(pose(pz, pin, hideGun));     // then pin + freeze, in one turn
+    // selectWeapon ignores a weapon the build does not have, which would photograph the last one.
+    if (pz.weapon !== undefined) {
+      const held = await ctx.eval('return window.__probe.currentWeapon;');
+      if (held !== pz.weapon) ctx.check(`ab: ${pz.name} is in hand on ${label}`, false, `weapon ${held} is`);
+    }
     if (save) await shoot(ctx, `pose-${pz.name}`);
     sigs[pz.name] = await ctx.eval(SIGNATURE, { awaitPromise: true });
     if (pin) await ctx.eval(THAW);
@@ -383,7 +405,7 @@ async function capture(ctx, { pin, save = false, url, label } = {}) {
               missing.length ? `missing ${missing.join(', ')}` :
               `${staged.count} enemies, ${staged.kinds.length} kinds; ${JSON.stringify(staged.states)}`);
     for (const pz of LINEUP_POSES) {
-      await ctx.eval(lineupLook(pz), { awaitPromise: true });
+      await ctx.eval(lineupLook(pz, hideGun), { awaitPromise: true });
       if (save) await shoot(ctx, `pose-${pz.name}`);
       sigs[pz.name] = await ctx.eval(SIGNATURE, { awaitPromise: true });
     }
@@ -438,6 +460,13 @@ export default async function ab(ctx) {
                        `for this run — symmetric and unpinned beats pinned-vs-unpinned, which scored ` +
                        `up to 1.1 MAD on phase alone. No tile assertion at this floor.`);
 
+  // Same rule for the gun (item 81): hidden on both builds or on neither. A ref too old to hide it
+  // keeps it in all the poses, which guard it as they always did.
+  const hideGun = pinned && baselineSrc.includes('showGun:');
+  const guns = !pinned ? [] : WEAPON_POSES.filter(pz => pz.weapon < 3 || baselineSrc.includes('grantRailgun'));
+  if (!hideGun) ctx.log(`baseline ${ref} cannot hide its gun, so it is in every pose: one tile failing in ` +
+                        `all of them, right of centre and low, is the gun`);
+
   const dir = join(OUT, `ab-baseline${cfg.run}`);   // per --run: two may be going at once
   // Emptied first: another ref's models left here would dress this one in the wrong art.
   rmSync(dir, { recursive: true, force: true });
@@ -454,17 +483,15 @@ export default async function ab(ctx) {
 
   try {
     // --- A, then A again: the noise floor ------------------------------
-    // Freshly loaded for BOTH captures, not just the second. Unpinned, the arena idle clock
+    // `capture` loads the page fresh every time. Unpinned, the arena idle clock
     // accumulates from page load, so two captures line up on phase only if their pages are
     // the same age at the same pose — a1 taken on the page the runner happened to leave
     // booted, against a2 taken after a reload, measured 0.219 MAD of pure age difference.
-    await goto(ctx, ctx.url, 'the working tree');
-    const here = { url: ctx.url, label: 'the working tree' };
+    const here = { hideGun, guns, url: ctx.url, label: 'the working tree' };
     const a1 = await capture(ctx, { pin: pinned, save: cfg.savePoses, ...here });
-    await goto(ctx, ctx.url, 'the working tree');
     const a2 = await capture(ctx, { pin: pinned, ...here });
     // The lineup poses ride along only when both builds can pin (see `capture`).
-    const ALL = pinned ? [...POSES, ...LINEUP_POSES] : POSES;
+    const ALL = pinned ? [...POSES, ...guns, ...LINEUP_POSES] : POSES;
     const floors = ALL.map(pz => compare(a1[pz.name], a2[pz.name]));
     const floor = Math.max(...floors.map(f => f.mad));
     const floorTile = Math.max(...floors.map(f => f.worstDelta));
@@ -475,7 +502,7 @@ export default async function ab(ctx) {
               floors.every((f, i) => f.mad * FLOOR_MARGIN < limits(ALL[i]).mad &&
                                      (!pinned || f.worstDelta * FLOOR_MARGIN < limits(ALL[i]).tile)),
               `worst pose ${floor.toFixed(3)} MAD / tile ${floorTile.toFixed(1)}, ` +
-              `thresholds ${THRESHOLD} / ${pinned ? TILE_THRESHOLD : 'n/a (unpinned)'}, lineup ${LINEUP_THRESHOLD} / ${LINEUP_TILE_THRESHOLD} ` +
+              `thresholds ${THRESHOLD} / ${pinned ? TILE_THRESHOLD : 'n/a (unpinned)'}, weapons and lineup ${LINEUP_THRESHOLD} / ${LINEUP_TILE_THRESHOLD} ` +
               `(needs ${FLOOR_MARGIN}x headroom)`);
     ctx.log(`noise floor per pose: ${ALL.map((pz, i) => `${pz.name} ${floors[i].mad.toFixed(3)}`).join(' · ')}`);
     // Item 79: the clock is the discriminator, so it is read on every run and not only on a
@@ -515,7 +542,7 @@ export default async function ab(ctx) {
               `source says ${pinned ? 'pinnable' : 'unpinnable'}, the loaded page says ${canPin ? 'pinnable' : 'unpinnable'}`);
     // Not --save-poses: the poses are reviewed on the build under test, and one set of
     // files with unambiguous names beats two sets that overwrite each other.
-    const b = await capture(ctx, { pin: pinned, url: baselineServer.url, label: `baseline ${ref}` });
+    const b = await capture(ctx, { pin: pinned, hideGun, guns, url: baselineServer.url, label: `baseline ${ref}` });
 
     // --- the diff ------------------------------------------------------
     const scores = [];
@@ -537,12 +564,12 @@ export default async function ab(ctx) {
 
     if (failed) {
       // The pictures, from the build under test, for the poses that moved. Written only
-      // here: on a pass they are six identical frames of an empty arena.
+      // here: on a pass they are identical frames.
       await goto(ctx, ctx.url, 'the working tree');
       await ctx.eval(ARM);
       const bad = scores.filter(x => !x.ok), isLineup = s => LINEUP_POSES.some(p => p.name === s.pose);
       for (const s of bad.filter(x => !isLineup(x))) {
-        await ctx.eval(pose(POSES.find(p => p.name === s.pose)));
+        await ctx.eval(pose([...POSES, ...guns].find(p => p.name === s.pose), false, hideGun));
         await sleep(150);
         await shoot(ctx, `${s.pose}-current`);
       }
@@ -550,7 +577,7 @@ export default async function ab(ctx) {
         await goto(ctx, ctx.url, 'the working tree');
         await ctx.eval(LINEUP, { awaitPromise: true });
         for (const s of bad.filter(isLineup)) {
-          await ctx.eval(lineupLook(LINEUP_POSES.find(p => p.name === s.pose)), { awaitPromise: true });
+          await ctx.eval(lineupLook(LINEUP_POSES.find(p => p.name === s.pose), hideGun), { awaitPromise: true });
           await shoot(ctx, `${s.pose}-current`);
         }
       }
