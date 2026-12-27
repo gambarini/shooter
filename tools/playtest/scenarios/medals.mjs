@@ -98,7 +98,7 @@ export default async function medals(ctx) {
   await ctx.eval(`window.__probe.player.hp = window.__probe.player.maxHp;
     window.__probe.fn.gameOver(); return true;`);
   await sleep(300);
-  const g = JSON.parse(await ctx.eval(`const el = document.getElementById('overMedals');
+  const g = JSON.parse(await ctx.eval(`const el = document.getElementById('medalGrid');
     return JSON.stringify({
       total: el.children.length,
       got: Array.from(el.querySelectorAll('.medal.got b')).map(b => b.textContent),
@@ -134,7 +134,7 @@ export default async function medals(ctx) {
   await ctx.reload();
   await ctx.eval(`const p = window.__probe; p.driven = true; p.fn.startGame(); p.fn.gameOver(); return true;`);
   await sleep(300);
-  const fresh = JSON.parse(await ctx.eval(`const el = document.getElementById('overMedals');
+  const fresh = JSON.parse(await ctx.eval(`const el = document.getElementById('medalGrid');
     return JSON.stringify({ total: el.children.length, got: el.querySelectorAll('.medal.got').length,
                             hint: el.querySelector('.medal i').textContent });`));
   ctx.check('a fresh profile shows ten unearned stamps, each with its hint',

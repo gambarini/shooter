@@ -154,33 +154,42 @@
   #rerollBtn:hover { border-color:var(--neon); box-shadow:0 0 18px rgba(0,240,255,.4); }
   #rerollBtn.used { opacity:.3; pointer-events:none; }
 
-  /* Death-screen stats + recap */
-  #overKiller { font-size:12px; letter-spacing:2px; color:#ff8fb4; text-shadow:0 0 10px var(--hot); margin:2px 0 4px; }
-  #overStats { display:flex; flex-wrap:wrap; gap:12px 22px; justify-content:center; margin:4px 0 16px; }
-  #overStats .stat { font-size:11px; color:#6f93a6; letter-spacing:2px; }
-  #overStats .stat b { display:block; font-size:22px; color:#9fe9ff; margin-bottom:2px; text-shadow:0 0 10px var(--neon); }
-  #overStats .stat b.txt { font-size:14px; line-height:26px; }
-  #overUps { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; margin:0 auto 16px; max-width:520px; }
+  /* Death screen (item 121). What happened, your name and the way back in on one side, always in
+     view; the detail beside it, which may scroll. On a narrow phone the buttons ride the bottom. */
+  #overCard { width:min(1000px, 96vw); max-width:none; padding:26px 30px; text-align:left; display:grid; grid-template-columns:minmax(300px, 5fr) 6fr; gap:14px 44px; align-items:start; }
+  #overCard.hidden { display:none; }
+  #overMain { position:sticky; top:0; }
+  #overCard h1 { font-size:46px; letter-spacing:3px; background:linear-gradient(90deg,#ff2e88,#ff8f5c); -webkit-background-clip:text; background-clip:text; filter:drop-shadow(0 0 16px rgba(255,46,136,.45)); }
+  #overKiller { font-size:13px; letter-spacing:1px; color:#ff9ebd; margin:8px 0 0; }
+  #overSub { display:block; margin-top:6px; font-size:14px; letter-spacing:.5px; color:#a9c9d8; }
+  #overSub.best { color:#ffe23a; text-shadow:0 0 12px rgba(255,190,60,.7); font-weight:800; margin:6px 0 0; }
+  #overSide { display:grid; gap:18px; padding:18px 20px; border:1px solid rgba(0,240,255,.16); border-radius:14px; background:rgba(5,9,20,.72); }
+  #overSide h4 { font-size:11px; letter-spacing:2px; color:#7fa6b8; margin-bottom:9px; }
+  #overStats { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; }
+  #overStats .stat { font-size:10px; font-weight:700; color:#7fa6b8; letter-spacing:1px; }
+  #overStats .stat b { display:block; font-size:24px; line-height:30px; letter-spacing:0; color:#fff; }
+  #overStats .stat b.txt { font-size:15px; }
+  #overUps { display:flex; flex-wrap:wrap; gap:6px; }
+  #overUnlock { display:grid; gap:6px; font-size:12px; letter-spacing:.5px; color:#d7bdff; }
+  #overUnlock div { border:1px solid rgba(176,107,255,.4); border-radius:9px; background:rgba(70,30,120,.22); padding:9px 12px; }
+  #overUnlock div.medalnew { color:#ffe9a8; border-color:rgba(255,226,58,.45); background:rgba(90,66,8,.28); }
   #overUps .chip { font-size:9px; letter-spacing:2px; padding:4px 9px; border-radius:8px;
                    border:1px solid rgba(0,240,255,.35); color:#9fe9ff; background:rgba(0,18,30,.9); }
   #overUps .chip.rare { border-color:rgba(190,110,255,.5); color:#be6eff; text-shadow:0 0 6px rgba(190,110,255,.5); }
   #overUps .chip.epic { border-color:rgba(255,200,60,.55); color:#ffc83c; text-shadow:0 0 6px rgba(255,200,60,.5); }
-  #overUnlock { font-size:11px; letter-spacing:2px; color:#c79bff; text-shadow:0 0 10px #b06bff; margin:0 auto 14px; }
   #overUnlock:empty { display:none; }
   #overUps .chip.evolution { border-color:#ffd76a; background:#ffb93a; color:#2a1200; font-weight:800; }
   /* Item 41 — death-recap medal grid. Earned reads as a lit neon stamp; unearned stays a
      dim outline and shows its hint instead, so the grid doubles as the "what's left" list. */
-  #overMedals { display:grid; grid-template-columns:repeat(auto-fit,minmax(92px,1fr));
-                gap:8px; max-width:520px; margin:0 auto 16px; }
-  #overMedals .medal { border:1px solid rgba(120,150,200,.22); border-radius:10px; padding:8px 5px; text-align:center; }
-  #overMedals .medal .mi { display:block; font-size:18px; line-height:20px; color:#6f93a6; opacity:.5; }
-  #overMedals .medal b { display:block; font-size:9px; letter-spacing:1.5px; margin-top:3px; color:#7f97a8; }
-  #overMedals .medal i { display:block; font-style:normal; font-size:8px; letter-spacing:.5px;
-                         margin-top:3px; line-height:1.35; color:#4c6373; }
-  #overMedals .medal.got { border-color:rgba(255,226,58,.5); background:rgba(255,226,58,.07); }
-  #overMedals .medal.got .mi { opacity:1; color:#ffe23a; text-shadow:0 0 14px #ffae3a; }
-  #overMedals .medal.got b { color:#fff; text-shadow:0 0 10px #ffe23a; }
-  #overMedals .medal.got i { color:#ffd27a; }
+  #medalGrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; }
+  #medalGrid .medal { border:1px solid rgba(120,150,200,.22); border-radius:12px; padding:16px 10px; text-align:center; }
+  #medalGrid .medal .mi { display:block; font-size:28px; line-height:32px; color:#6f93a6; opacity:.6; }
+  #medalGrid .medal b { display:block; font-size:12px; letter-spacing:1px; margin-top:8px; color:#a9c0cd; }
+  #medalGrid .medal i { display:block; font-style:normal; font-size:12px; line-height:1.4; margin-top:4px; color:#7f9fb0; }
+  #medalGrid .medal.got { border-color:rgba(255,226,58,.5); background:rgba(255,226,58,.07); }
+  #medalGrid .medal.got .mi { opacity:1; color:#ffe23a; text-shadow:0 0 14px #ffae3a; }
+  #medalGrid .medal.got b { color:#fff; text-shadow:0 0 10px #ffe23a; }
+  #medalGrid .medal.got i { color:#ffd27a; }
 
   /* Minimap */
   #minimap { position:absolute; top:80px; right:28px; width:160px; height:160px;
@@ -194,7 +203,6 @@
   #overlay.hidden { display:none; }
   .card { max-width: 600px; padding: 10px 30px; position:relative; }
   /* Death screen can grow tall (stats + upgrades + global top-10); keep it on-screen on mobile.
-     The start card grew the same way once the attract loop's board panel landed (item 54).
      Item 67 — three separate things have to be true for the card's primary button to stay
      REACHABLE once the content stops fitting:
        • `dvh` — 94vh measures the LARGE viewport on mobile, i.e. taller than what is
@@ -203,7 +211,7 @@
          forbids a finger from scrolling THIS box. Without pan-y the overflow is dead
          weight on exactly the devices that overflow first.
        • the sticky footers below — the button rides the bottom of the scroll box. */
-  #overCard, #startCard { max-height:94vh; max-height:94dvh; overflow-y:auto; touch-action:pan-y; }
+  #overCard, #startCard, #pauseCard { max-height:94vh; max-height:94dvh; overflow-y:auto; touch-action:pan-y; }
   .card.hidden { display:none; }
   /* z-index over the sticky footer's opaque plate (item 71): the badge is absolute to the
      card's CONTENT box, so at the bottom of a scrolled card it lands under the band. */
@@ -214,101 +222,78 @@
        background: linear-gradient(90deg,#00f0ff,#ff2e88); -webkit-background-clip:text; background-clip:text;
        color: transparent; filter: drop-shadow(0 0 18px rgba(0,240,255,.5)); }
   .sub { color:#8fb6c9; margin: 14px 0 26px; font-size: 15px; letter-spacing:1px; }
-  .keys { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; }
-  /* Attract loop (item 54) — rotating info panels on the title screen.
-     #attract is a FIXED-HEIGHT stage: panels are absolutely positioned inside it
-     and crossfade, so nothing below (settings, ENTER ARENA) can ever shift. */
-  /* Panels are absolutely positioned, so they contribute NO height — this is a hard
-     stage size, not a floor. It must fit the tallest panel, which is a full TOP_N=10
-     board (title + header + 10 rows + the total line ≈ 274px); undersize it and the
-     board silently overlaps the dots below. Sized against a 15-run local board. */
-  #attract { position:relative; min-height:276px; max-width:460px; margin:14px auto 0; }
-  .apanel { position:absolute; inset:0; display:flex; flex-direction:column;
-            align-items:center; justify-content:center;
-            opacity:0; transform:translateY(10px); pointer-events:none;
-            transition:opacity .45s ease, transform .45s ease; }
-  .apanel.show { opacity:1; transform:none; pointer-events:auto; }
-  .atitle { font-size:11px; letter-spacing:4px; color:#9fe9ff; margin-bottom:14px;
-            text-shadow:0 0 10px var(--neon); }
-  /* Tighter rows than the death screen's copy: a full TOP_N=10 board has to fit the
-     fixed stage above WITHOUT pushing the card past 94vh. Death board is untouched. */
-  #panelBoard .gboard { max-width:420px; }
-  #panelBoard .gboard td { padding:3px 8px; }
-  #menuBoardMsg { font-size:11px; letter-spacing:2px; color:#6f93a6; }
-  .intel { list-style:none; display:flex; flex-direction:column; gap:10px; text-align:left;
-           font-size:12px; letter-spacing:1px; line-height:1.45; color:#8fb6c9; max-width:420px; }
-  .intel b { color:#bfe9ff; text-shadow:0 0 8px rgba(0,240,255,.4); }
-  /* Dots double as the touch control — 26px hit box around a 9px dot. */
-  #attractDots { display:flex; gap:6px; justify-content:center; margin:6px auto 22px; }
-  .adot { pointer-events:auto; cursor:pointer; width:26px; height:26px; padding:0; border:none;
-          background:none; display:flex; align-items:center; justify-content:center; }
-  .adot::after { content:''; width:9px; height:9px; border-radius:50%;
-                 border:1px solid rgba(0,240,255,.45); transition:background .3s, box-shadow .3s; }
-  .adot:hover::after { border-color:#00f0ff; }
-  .adot.on::after { background:#00f0ff; border-color:#00f0ff; box-shadow:0 0 10px var(--neon); }
-  .key { font-size:12px; color:#bfe9ff; border:1px solid rgba(0,240,255,.3); padding:8px 12px; border-radius:8px;
-         background: rgba(0,240,255,.06); }
-  .key b { color:#fff; }
-  #startBtn, #againBtn, #titleBtn {
+  /* Menu (item 120). One idea per screen: the title is a short column over the live arena, and
+     everything else is a screen of its own behind one button, reached and left the same way. */
+  body.menu #hud, body.menu #touch { visibility:hidden; }
+  #overlay[data-card=startCard] { justify-content:flex-start; backdrop-filter:none; text-align:left;
+    background:linear-gradient(90deg, rgba(4,6,14,.94) 0%, rgba(4,6,14,.8) 34%, rgba(4,6,14,.12) 72%, rgba(4,6,14,0) 100%); }
+  #startCard { max-width:none; padding:10px 30px 10px clamp(24px, 7vw, 110px); }
+  #startCard .sub { margin:14px 0 10px; }
+  #startCard .best { margin:0; }
+  #startCard .verbadge { position:static; margin-top:22px; }
+  #startRow { display:grid; gap:10px; width:min(340px, 82vw); margin-top:26px; }
+  .nav { pointer-events:auto; cursor:pointer; font:inherit; font-size:14px; font-weight:800; letter-spacing:1.2px; text-align:left;
+         color:#cfefff; background:rgba(0,240,255,.05); border:1px solid rgba(0,240,255,.28); border-radius:10px; padding:13px 18px;
+         transition:transform .1s, border-color .2s, box-shadow .2s; }
+  .nav small { display:block; margin-top:3px; font-size:11px; font-weight:500; letter-spacing:.3px; color:#8fb6c9; }
+  .nav:hover, .nav:focus-visible { transform:translateX(5px); border-color:var(--neon); box-shadow:0 0 20px rgba(0,240,255,.3); outline:none; }
+  .nav.nudge { border-color:#ff2e88; box-shadow:0 0 18px rgba(255,46,136,.35); }
+  /* A screen: a header that stays, a body that scrolls. */
+  .screen { width:min(1080px, 96vw); max-width:none; height:min(640px, 94vh); height:min(640px, 94dvh); padding:18px 26px; text-align:left;
+            display:flex; flex-direction:column; border:1px solid rgba(0,240,255,.2); border-radius:16px; background:rgba(5,9,20,.93); }
+  .screen.slim { width:min(560px, 96vw); height:auto; max-height:94vh; max-height:94dvh; }
+  .shead { display:flex; align-items:center; gap:16px; flex-wrap:wrap; padding-bottom:14px; border-bottom:1px solid rgba(0,240,255,.16); }
+  .shead h2 { font-size:20px; font-weight:900; letter-spacing:3px; color:#fff; text-shadow:0 0 14px var(--neon); }
+  .back { pointer-events:auto; cursor:pointer; font:inherit; font-size:12px; font-weight:800; letter-spacing:1px; color:#9fe9ff;
+          background:rgba(0,240,255,.07); border:1px solid rgba(0,240,255,.35); border-radius:8px; padding:11px 16px; }
+  .back:hover, .back:focus-visible { border-color:var(--neon); box-shadow:0 0 16px rgba(0,240,255,.4); outline:none; }
+  .segs { display:flex; gap:6px; flex-wrap:wrap; }
+  .sbody { flex:1; min-height:0; overflow-y:auto; touch-action:pan-y; padding:18px 4px 6px 0; }
+  .lead { font-size:14px; line-height:1.55; color:#b9d8e6; margin:0 0 16px; max-width:70ch; }
+  .lead b, .gcard p b, .steps b { color:#fff; }
+  .gcards { display:grid; grid-template-columns:repeat(auto-fill, minmax(228px, 1fr)); gap:12px; }
+  .gcard { border:1px solid rgba(0,240,255,.18); border-radius:12px; overflow:hidden; background:rgba(0,20,34,.5); }
+  .gcard canvas { display:block; width:100%; height:auto; aspect-ratio:8/5; background:#070b16; }
+  .gcard .txt { padding:12px 14px 14px; }
+  .gcard h3 { display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:14px; letter-spacing:1.5px; color:#fff; }
+  .gcard h3 i { font-style:normal; font-size:10px; letter-spacing:.5px; font-weight:700; color:#8fb6c9; white-space:nowrap; }
+  .gcard p { margin-top:7px; font-size:13px; line-height:1.5; color:#a9c9d8; }
+  .gcard .pills { display:flex; flex-wrap:wrap; gap:5px; margin-top:10px; }
+  .pill { font-size:10px; letter-spacing:.5px; font-weight:700; color:#9fe9ff; border:1px solid rgba(0,240,255,.25); border-radius:20px; padding:3px 9px; }
+  .kbd { display:inline-block; min-width:34px; text-align:center; font-size:12px; font-weight:800; color:#fff; background:rgba(0,240,255,.12);
+         border:1px solid rgba(0,240,255,.45); border-bottom-width:3px; border-radius:7px; padding:4px 9px; }
+  .steps { list-style:none; display:grid; grid-template-columns:repeat(auto-fill, minmax(290px, 1fr)); gap:12px; counter-reset:s; }
+  .steps li { counter-increment:s; position:relative; padding:14px 16px 14px 56px; font-size:13px; line-height:1.55; color:#a9c9d8;
+              border:1px solid rgba(0,240,255,.18); border-radius:12px; background:rgba(0,20,34,.5); }
+  .steps li::before { content:counter(s); position:absolute; left:16px; top:12px; font-size:24px; font-weight:900; color:var(--neon); text-shadow:0 0 12px var(--neon); }
+  .steps b { display:block; font-size:14px; letter-spacing:1px; margin-bottom:3px; }
+  .ctl { display:grid; grid-template-columns:repeat(auto-fill, minmax(250px, 1fr)); gap:10px 26px; }
+  .ctl div { display:flex; align-items:center; justify-content:space-between; gap:12px; font-size:14px; color:#cfe6f0; padding:9px 0; border-bottom:1px solid rgba(0,240,255,.1); }
+  #menuBoard { max-width:640px; margin:0 auto; font-size:14px; }
+  #menuBoard td { padding:9px 10px; } #menuBoard th { font-size:10px; }
+  #menuBoardMsg { text-align:center; margin-top:16px; font-size:12px; letter-spacing:1px; color:#8fb6c9; }
+  #startBtn, #againBtn, #resumeBtn {
     pointer-events:auto; cursor:pointer; font-weight:800; letter-spacing:2px; font-size:18px;
-    color:#05060c; background: linear-gradient(90deg,#00f0ff,#5cf0ff); border:none; padding:16px 46px;
+    font-family:inherit; color:#05060c; background: linear-gradient(90deg,#00f0ff,#5cf0ff); border:none; padding:16px 46px;
     border-radius:10px; box-shadow:0 0 26px rgba(0,240,255,.6); transition: transform .1s, box-shadow .2s; }
-  #startBtn:hover, #againBtn:hover, #titleBtn:hover { transform: scale(1.05); box-shadow:0 0 40px rgba(0,240,255,.9); }
-  /* Item 43 — the second way in: same row, quieter skin. */
-  #dailyBtn { pointer-events:auto; cursor:pointer; font:inherit; font-weight:800; letter-spacing:2px; font-size:14px;
-              color:#ffd76a; background:#120c02; border:1px solid rgba(255,200,60,.55); border-radius:10px; padding:16px 20px;
-              transition: transform .1s, box-shadow .2s; }
-  #dailyBtn:hover { transform:scale(1.05); box-shadow:0 0 26px rgba(255,200,60,.55); }
+  #startBtn { text-align:left; padding:17px 18px; font-size:20px; }
+  #startBtn:hover, #againBtn:hover, #resumeBtn:hover { transform: scale(1.05); box-shadow:0 0 40px rgba(0,240,255,.9); }
+  /* Item 43 — the second way in. */
+  #dailyBtn { color:#ffd76a; background:rgba(40,26,2,.55); border-color:rgba(255,200,60,.5); }
+  #dailyBtn small { color:#cdb27a; }
+  #dailyBtn:hover, #dailyBtn:focus-visible { border-color:#ffd76a; box-shadow:0 0 22px rgba(255,200,60,.4); }
   #dailyBtn:disabled { opacity:.45; cursor:wait; transform:none; box-shadow:none; }
-  #startRow { display:flex; gap:12px; justify-content:center; align-items:center; flex-wrap:wrap; }
   #dailytag { display:none; font-style:normal; font-size:10px; letter-spacing:2px; color:#ffd76a; margin-top:3px; }
   #dailytag.on { display:block; }
-  #boardTabs { display:flex; gap:8px; justify-content:center; margin:0 0 10px; }
-  .btab { pointer-events:auto; cursor:pointer; font:inherit; font-size:10px; font-weight:800; letter-spacing:2px; padding:8px 16px;
+  #boardTabs { display:flex; gap:8px; align-items:center; margin:0 0 10px; } #boardTabs h4 { margin:0 auto 0 0; }
+  .btab, .seg { pointer-events:auto; cursor:pointer; font:inherit; font-size:10px; font-weight:800; letter-spacing:2px; padding:8px 16px;
           color:#7fa6b8; background:none; border:1px solid rgba(0,240,255,.25); border-radius:8px; }
-  .btab.on { color:#05060c; background:var(--neon); border-color:var(--neon); }
+  .btab.on, .seg.on { color:#05060c; background:var(--neon); border-color:var(--neon); }
   #startBtn:disabled { opacity:.45; cursor:wait; transform:none; box-shadow:none; }
-  /* Item 57 — secondary action next to RUN IT BACK. Same shape and hit box (touch
-     parity with the primary CTA), quieter skin so the primary still reads first. */
-  #overBtns { display:flex; gap:12px; justify-content:center; align-items:center; flex-wrap:wrap; }
-  /* Item 67 — the CTA rides the bottom of the card's scroll box instead of falling below
-     the fold on a short window. Sticky keeps it in normal flow when everything fits (a
-     tall window looks exactly as it did) and pins it inside the scrollport when it does
-     not. The fade is what keeps content scrolling underneath from touching the button,
-     and the -30px margin is .card's horizontal padding — it makes the fade span the whole
-     card rather than reading as a floating panel over the settings box. */
-  #startRow, #overBtns { position:sticky; bottom:0; z-index:2; margin:0 -30px; padding:22px 30px 10px; }
-  /* …and the fade appears ONLY while the card actually scrolls. On a tall window there is
-     nothing passing behind the button and a dark band there is just a smudge. A scroll()
-     timeline is the CSS-only way to ask "does my scroll container have overflow?": with
-     none, the timeline is inactive and the animation never applies, so the row stays
-     transparent. Both keyframes are identical, so when it IS scrollable the paint is a
-     constant, not an animation. Browsers without scroll-driven animations just never paint
-     it — the button is still sticky and still clickable, which is the part that matters.
-     `animation-timeline` must stay AFTER the shorthand, which resets it to `auto`. */
-  @keyframes cardFade { from, to { background:rgb(5,8,16); } }
-  @keyframes cardFadeRamp { from, to { opacity:1; } }
-  #startRow, #overBtns { animation:cardFade linear both; animation-timeline:scroll(nearest block); }
-  /* Item 71 — the band is OPAQUE edge to edge and the ramp lives ABOVE it, in a ::before
-     that costs no layout. Painting the ramp INSIDE the band (the old `.93 52%` stop) left
-     its whole upper half translucent — and that half is the 22px of padding, i.e. exactly
-     where content passes closest to the button text: leaderboard rows and medal hints
-     stayed legible right beside RUN IT BACK. Same timeline on the ramp, so a card that
-     does not overflow still paints neither plate nor ramp; and `pointer-events:none`
-     keeps the strip above the band from stealing taps from the name row underneath it.
-     The ramp is deliberately SHORT and falls off fast: the last thing above the footer is
-     usually item 70's NAME row, flush against it, so a long soft fade does not soften an
-     edge — it dims a live input. 20px is enough to kill the razor line and no more. */
-  #startRow::before, #overBtns::before {
-    content:''; position:absolute; left:0; right:0; bottom:100%; height:20px; opacity:0;
-    pointer-events:none;
-    background:linear-gradient(to top, rgb(5,8,16), rgba(5,8,16,.32) 55%, rgba(5,8,16,0));
-    animation:cardFadeRamp linear both; animation-timeline:scroll(nearest block); }
-  #titleBtn { color:#9fe9ff; background:rgba(0,240,255,.07); border:1px solid rgba(0,240,255,.35);
-              padding:15px 30px; box-shadow:0 0 14px rgba(0,240,255,.18); }
-  #titleBtn:hover { color:#dff8ff; background:rgba(0,240,255,.14); box-shadow:0 0 24px rgba(0,240,255,.45); }
-  .final { font-size:18px; color:#9fe9ff; margin: 10px 0 22px; }
-  .final b { color:#fff; font-size:42px; display:block; }
+  #overBtns { display:grid; gap:10px; margin-top:14px; }
+  #overBtns #againBtn { font-size:20px; }
+  #titleBtn { text-align:center; }
+  .final { margin:18px 0 14px; } .final b { display:block; color:#fff; font-size:56px; line-height:1; font-variant-numeric:tabular-nums; text-shadow:0 0 22px rgba(0,240,255,.45); }
   #damageflash { position:fixed; inset:0; z-index:6; pointer-events:none; background:#ff2e88; opacity:0; }
   #lowhp { position:fixed; inset:0; z-index:6; pointer-events:none; opacity:0;
     background:radial-gradient(ellipse at center, transparent 40%, rgba(255,20,50,0.28) 72%, rgba(255,10,40,0.6) 100%); }
@@ -474,21 +459,27 @@
   }
 
   /* Settings / pause */
-  #settings { display:flex; flex-direction:column; gap:14px; align-items:stretch; text-align:left;
-              max-width:360px; margin:0 auto 26px; padding:18px 22px; border:1px solid rgba(0,240,255,.25);
-              border-radius:12px; background:rgba(0,20,32,.4); }
-  #settings h2 { font-size:14px; letter-spacing:3px; color:#9fe9ff; text-align:center; margin-bottom:4px;
-                 text-shadow:0 0 8px var(--neon); }
-  .srow { display:flex; align-items:center; justify-content:space-between; gap:14px; font-size:12px;
-          letter-spacing:1px; color:#bfe9ff; }
-  .srow input[type=range] { flex:1; accent-color:#00f0ff; pointer-events:auto; cursor:pointer; }
-  .srow input[type=checkbox] { width:18px; height:18px; accent-color:#00f0ff; pointer-events:auto; cursor:pointer; }
-  .srow .val { min-width:44px; text-align:right; color:#fff; font-variant-numeric:tabular-nums; }
+  #settings { display:grid; gap:4px; }
+  .srow { display:grid; grid-template-columns:130px 1fr 44px; align-items:center; gap:16px; font-size:14px; color:#cfe6f0; padding:11px 0;
+          border-bottom:1px solid rgba(0,240,255,.1); cursor:pointer; }
+  .srow input[type=range] { width:100%; accent-color:#00f0ff; pointer-events:auto; cursor:pointer; }
+  .srow .val { text-align:right; color:#fff; font-variant-numeric:tabular-nums; }
+  .srow .why { grid-column:2; font-size:12px; color:#7fa6b8; }
+  .srow input[type=checkbox] { grid-column:3; justify-self:end; appearance:none; -webkit-appearance:none; pointer-events:auto; cursor:pointer; width:42px; height:24px;
+          border-radius:12px; border:1px solid rgba(0,240,255,.4); background:rgba(0,240,255,.08); position:relative; transition:background .15s; }
+  .srow input[type=checkbox]::after { content:''; position:absolute; top:3px; left:3px; width:16px; height:16px; border-radius:50%; background:#7fa6b8; transition:left .15s, background .15s; }
+  .srow input[type=checkbox]:checked { background:rgba(0,240,255,.4); }
+  .srow input[type=checkbox]:checked::after { left:21px; background:#fff; box-shadow:0 0 8px var(--neon); }
+  .srow input:focus-visible { outline:2px solid var(--neon); outline-offset:3px; }
+  #pauseCard { width:min(380px, 92vw); display:grid; gap:10px; }
+  #pauseCard.hidden { display:none; }
+  #pauseCard h1 { font-size:44px; margin-bottom:8px; } #pauseCard .nav { text-align:center; }
+  #pauseCard .nav:hover, #pauseCard .nav:focus-visible { transform:none; }
   .best { color:#ffd27a; font-size:14px; letter-spacing:2px; margin:6px 0 18px; text-shadow:0 0 10px #ffae3a; }
   .best b { color:#fff; font-size:22px; }
   /* Player name entry (item 37, moved to the DEATH card by item 55) — first-timers
      name themselves after the run, returning players use it in EDIT mode. */
-  .handlerow { display:flex; align-items:center; justify-content:center; gap:10px; margin:0 auto 16px;
+  .handlerow { display:flex; align-items:center; gap:8px; margin:0 0 6px;
                flex-wrap:wrap; font-size:13px; letter-spacing:2px; color:#9fe9ff; }
   .handlerow label { text-shadow:0 0 8px var(--neon); }
   #nameHint { flex-basis:100%; font-size:10px; letter-spacing:2px; color:#6f93a6; }
@@ -509,15 +500,14 @@
   #handleInput::placeholder { color:#5a7f92; letter-spacing:2px; }
   /* Death-card submit status (item 37) — fixed-height slot so the card never reflows.
      Tall enough to hold the inline EDIT button (item 55) without shifting the board. */
-  .submitnote { min-height:26px; line-height:26px; font-size:12px; letter-spacing:2px; margin:0 0 12px; }
+  .submitnote { min-height:26px; line-height:26px; font-size:12px; letter-spacing:1px; margin:0 0 6px; }
   .submitnote.pending { color:#6f93a6; }
   .submitnote.ok { color:#7be0a0; text-shadow:0 0 8px rgba(90,255,160,.4); }
   .submitnote.off { color:#ff8fb4; text-shadow:0 0 8px rgba(255,46,136,.4); }
   /* Global leaderboard on the death screen (item 38). The table styling is
-     CLASS-scoped (item 54) so the title screen's attract-loop board is the same
+     CLASS-scoped (item 54) so the records screen's board is the same
      widget; only #overGlobal's rank headline is death-screen-specific. */
-  #overGlobal { margin:0 auto 18px; max-width:460px; }
-  #overRank { font-size:13px; letter-spacing:2px; color:#8fb6c9; margin:0 0 12px; }
+  #overRank { font-size:13px; letter-spacing:1px; color:#8fb6c9; margin:0 0 12px; }
   #overRank b { color:#fff; font-size:19px; text-shadow:0 0 12px var(--neon); }
   #overRank.first b { color:#ff2e88; text-shadow:0 0 12px rgba(255,46,136,.7); }
   .gboard { width:100%; border-collapse:collapse; font-size:12px; letter-spacing:1px; }
@@ -541,20 +531,40 @@
   #fatal .card { color:#ff8fb4; }
   #fatal h1 { font-size:40px; }
   #fatal p { color:#8fb6c9; margin-top:14px; font-size:14px; letter-spacing:1px; line-height:1.6; }
-  /* Short windows — laptops, mobile landscape (item 67). Last in the sheet so it wins
-     over the base rules it trims. The title art and the gaps are the cheapest height to
-     give back; #attract's min-height is deliberately NOT touched, because it is sized to
-     the tallest panel and shrinking it makes a full board overlap the dots (item 54). */
-  @media (max-height: 780px) {
-    h1 { font-size:44px; letter-spacing:4px; }
-    .sub { margin:10px 0 16px; }
-    #attractDots { margin:6px auto 14px; }
-    #settings { gap:10px; margin:0 auto 12px; padding:12px 22px; }
-    .final { margin:8px 0 14px; }
+  /* Short windows and phones (items 67, 120). Last in the sheet so it wins over what it trims. */
+  @media (max-height: 780px) { h1 { font-size:44px; letter-spacing:4px; } }
+  @media (max-width: 600px) {
+    h1 { font-size:clamp(34px, 10.5vw, 44px); letter-spacing:2px; }
+    #overlay[data-card=startCard] { background:linear-gradient(180deg, rgba(4,6,14,.72), rgba(4,6,14,.88)); }
+    .screen { width:100vw; height:100vh; height:100dvh; border:none; border-radius:0; padding:12px 14px; }
+    .screen.slim { width:94vw; height:auto; border-radius:14px; border:1px solid rgba(0,240,255,.2); }
+    .shead { gap:10px; } .shead h2 { font-size:16px; letter-spacing:1.5px; }
+    .srow { grid-template-columns:104px 1fr 42px; gap:10px; font-size:13px; }
+    .gcards { grid-template-columns:repeat(auto-fill, minmax(156px, 1fr)); gap:10px; }
+  }
+  @media (max-width: 700px) {
+    #overCard { grid-template-columns:1fr; padding:18px 16px 0; gap:16px; }
+    #overMain, #overSide { display:contents; }
+    #overMain > * { order:0; } #overSide > * { order:1; border:1px solid rgba(0,240,255,.16); border-radius:12px; background:rgba(5,9,20,.72); padding:14px; }
+    #overSide > #overUnlock { border:none; background:none; padding:0; }
+    #overCard { gap:10px; } .final { margin:4px 0; } .final b { font-size:46px; } #overKiller { margin:0; }
+    #overBtns { order:2; position:sticky; bottom:-2px; z-index:2; grid-template-columns:2fr 1fr; margin:0 -16px; padding:12px 16px 16px; background:rgb(5,8,16); box-shadow:0 -14px 18px rgb(5,8,16); }
+    #overBtns #againBtn { font-size:16px; padding:15px 14px; }
+  }
+  @media (max-height: 480px) {
+    #overCard { padding:10px 18px; gap:10px 24px; } #overCard h1 { font-size:26px; } #overKiller { margin-top:2px; font-size:12px; }
+    .final { margin:8px 0 4px; } .final b { font-size:36px; } #overBtns { margin-top:6px; grid-template-columns:2fr 1fr; } #overBtns #againBtn { font-size:15px; padding:12px 10px; }
+    h1 { font-size:34px; letter-spacing:3px; } #startCard .sub { margin:6px 0 4px; font-size:13px; }
+    #startRow { grid-template-columns:1fr 1fr; width:min(560px, 88vw); gap:8px; margin-top:14px; }
+    #startBtn, #startRow .nav { padding:10px 14px; } #startBtn { font-size:17px; grid-column:1/-1; }
+    #startCard .verbadge { margin-top:10px; }
+    .screen { height:97vh; height:97dvh; padding:10px 18px; } .shead { padding-bottom:8px; gap:10px; } .shead h2 { font-size:15px; } .back { padding:9px 12px; }
+    .sbody { padding-top:12px; } .srow { padding:7px 0; }
+    #pauseCard { width:min(520px, 92vw); grid-template-columns:1fr 1fr; gap:8px; } #pauseCard h1 { grid-column:1/-1; font-size:30px; margin:0; } #pauseCard .nav { padding:11px 14px; }
   }
 </style>
 </head>
-<body>
+<body class="menu">
 <noscript><div style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#e8f6ff;font-family:system-ui;text-align:center;padding:30px">This game requires JavaScript to be enabled.</div></noscript>
 <canvas id="game"></canvas>
 <div id="fps">-- FPS</div>
@@ -619,99 +629,85 @@
 
 <div id="medaltoast"><div id="mt-label">MEDAL UNLOCKED</div><div id="mt-name"></div><div id="mt-hint"></div></div>
 
-<div id="overlay">
+<div id="overlay" data-card="startCard">
   <div class="card" id="startCard">
     <h1>NEON STRIKE</h1>
-    <div class="sub">CLEAR THE ARENA. SWITCH WEAPONS. SURVIVE THE SWARM.</div>
-    <div class="verbadge">__VERSION__</div>
+    <div class="sub">Endless waves. Four guns. One arena.</div>
     <div class="best" id="bestWrap" style="display:none">BEST <b id="bestScore">0</b></div>
-    <!-- Attract loop (item 54). ROTATING zone only: everything below #attractDots
-         is pinned and must never move as panels change. Panels are absolutely
-         positioned so the crossfade cannot reflow the card. -->
-    <div id="attract">
-      <div class="apanel show" id="panelKeys">
-        <div class="atitle">CONTROLS</div>
-        <div class="keys">
-          <div class="key"><b>WASD</b> Move</div>
-          <div class="key"><b>MOUSE</b> Aim</div>
-          <div class="key"><b>CLICK</b> Fire</div>
-          <div class="key"><b>1·2·3<span class="rail-only">·4</span></b> Weapons</div>
-          <div class="key"><b>SHIFT</b> Sprint</div>
-          <div class="key"><b>Q</b> Dash</div>
-          <div class="key"><b>E</b> Nova</div>
-          <div class="key"><b>G</b> Grenade</div>
-          <div class="key"><b>SPACE</b> Jump</div>
-          <div class="key"><b>R</b> Reload</div>
-          <div class="key"><b>ESC / P</b> Pause</div>
-        </div>
-      </div>
-      <div class="apanel" id="panelBoard">
-        <div class="atitle">GLOBAL TOP 10</div>
-        <table class="gboard" id="menuBoard"><tbody></tbody></table>
-        <div id="menuBoardMsg">LOADING…</div>
-      </div>
-      <div class="apanel" id="panelIntel">
-        <div class="atitle">INTEL</div>
-        <ul class="intel">
-          <li><b>BLASTER</b> never runs dry. Shotgun and rocket carry reserves — reload with <b>R</b>.</li>
-          <li><b>ELITES</b> are bigger and tinted, and they <b>always</b> drop a pickup. Hunt them.</li>
-          <li><b>NOVA [E]</b> charges on every kill — bosses give three times as much.</li>
-          <li><b>DASH [Q]</b> grants i-frames. Dash <b>through</b> the hit, not away from it.</li>
-          <li>Every <b>5th</b> wave is a boss. Every <b>7th</b> rolls a <b>MUTATOR</b> — read the banner.</li>
-        </ul>
-      </div>
+    <nav id="startRow">
+      <button id="startBtn">► PLAY</button>
+      <button class="nav" id="dailyBtn">DAILY RUN<small>Same for everyone, new each day</small></button>
+      <button class="nav" id="guideBtn" data-go="guideCard">HOW TO PLAY<small>Weapons, abilities, enemies and controls</small></button>
+      <button class="nav" data-go="recordsCard">LEADERBOARD &amp; MEDALS</button>
+      <button class="nav" data-go="settingsCard">SETTINGS</button>
+    </nav>
+    <div class="verbadge">__VERSION__</div>
+  </div>
+  <div class="card screen hidden" id="guideCard">
+    <div class="shead"><button class="back">← BACK</button><h2>HOW TO PLAY</h2>
+      <div class="segs" id="guideTabs">
+        <button class="seg on" data-tab="run">THE RUN</button><button class="seg" data-tab="controls">CONTROLS</button>
+        <button class="seg" data-tab="weapons">WEAPONS</button><button class="seg" data-tab="abilities">ABILITIES</button><button class="seg" data-tab="enemies">ENEMIES</button>
+      </div></div>
+    <div class="sbody" id="guideBody"></div>
+  </div>
+  <div class="card screen hidden" id="recordsCard">
+    <div class="shead"><button class="back">← BACK</button><h2>RECORDS</h2>
+      <div class="segs" id="recordTabs">
+        <button class="seg on" data-tab="all">ALL TIME</button><button class="seg" data-tab="today">TODAY</button><button class="seg" data-tab="medals">MEDALS</button>
+      </div></div>
+    <div class="sbody">
+      <div id="menuBoardWrap"><table class="gboard" id="menuBoard"><tbody></tbody></table><div id="menuBoardMsg"></div></div>
+      <div id="medalGrid"></div>
     </div>
-    <div id="attractDots">
-      <button type="button" class="adot on" data-panel="0" aria-label="Controls"></button>
-      <button type="button" class="adot" data-panel="1" aria-label="Global top 10"></button>
-      <button type="button" class="adot" data-panel="2" aria-label="Intel"></button>
+  </div>
+  <div class="card screen slim hidden" id="settingsCard">
+    <div class="shead"><button class="back">← BACK</button><h2>SETTINGS</h2></div>
+    <div class="sbody" id="settings">
+      <label class="srow">Aim speed <input id="setSens" type="range" min="1" max="20" step="1"><span class="val" id="setSensVal">5</span></label>
+      <label class="srow">Field of view <input id="setFov" type="range" min="60" max="100" step="1"><span class="val" id="setFovVal">78</span></label>
+      <label class="srow">Volume <input id="setVol" type="range" min="0" max="100" step="1"><span class="val" id="setVolVal">100</span></label>
+      <label class="srow">Glow <span class="why">Turn off if the game runs slowly</span><input id="setBloom" type="checkbox" checked></label>
+      <label class="srow">Shadows <span class="why">Turn off if the game runs slowly</span><input id="setShadow" type="checkbox" checked></label>
+      <label class="srow">Show FPS <span class="why"></span><input id="setFps" type="checkbox"></label>
     </div>
-    <div id="settings">
-      <h2>SETTINGS</h2>
-      <label class="srow">SENSITIVITY <input id="setSens" type="range" min="1" max="20" step="1"><span class="val" id="setSensVal">5</span></label>
-      <label class="srow">FOV <input id="setFov" type="range" min="60" max="100" step="1"><span class="val" id="setFovVal">78</span></label>
-      <label class="srow">VOLUME <input id="setVol" type="range" min="0" max="100" step="1"><span class="val" id="setVolVal">100</span></label>
-      <label class="srow">SHADOWS <input id="setShadow" type="checkbox" checked><span class="val"></span></label>
-      <label class="srow">BLOOM <input id="setBloom" type="checkbox" checked><span class="val"></span></label>
-      <label class="srow">SHOW FPS <input id="setFps" type="checkbox"><span class="val"></span></label>
-    </div>
-    <div id="startRow"><button id="startBtn">► ENTER ARENA</button><button id="dailyBtn" title="One fixed run a day, the same for everyone">DAILY RUN</button></div>
   </div>
   <div class="card hidden" id="overCard">
-    <h1 style="background:linear-gradient(90deg,#ff2e88,#ff8f5c);-webkit-background-clip:text;background-clip:text;">FLATLINED</h1>
-    <div id="overKiller"></div>
-    <div class="final">FINAL SCORE<b id="finalScore">0</b></div>
-    <div id="overStats"></div>
-    <div id="overUps"></div>
-    <div id="overUnlock"></div>
-    <div id="overMedals"></div>
-    <div class="best" id="overBest">BEST <b>0</b></div>
-    <div class="sub" id="overSub">You reached wave 1.</div>
-    <div class="submitnote" id="overSubmit"><span id="overSubmitMsg"></span><button
-      type="button" class="minibtn ghost" id="editName" style="display:none">EDIT</button></div>
-    <div class="handlerow" id="nameRow" style="display:none">
-      <label for="handleInput">NAME</label>
-      <input id="handleInput" type="text" maxlength="12" placeholder="ANON"
-             autocomplete="off" spellcheck="false" autocapitalize="characters">
-      <button type="button" class="minibtn" id="submitName">SUBMIT</button>
-      <button type="button" class="minibtn ghost" id="skipName">SKIP</button>
-      <div id="nameHint" style="display:none"></div>
+    <div id="overMain">
+      <h1>FLATLINED</h1>
+      <div id="overKiller"></div>
+      <div class="final"><b id="finalScore">0</b><span id="overSub"></span></div>
+      <div class="submitnote" id="overSubmit"><span id="overSubmitMsg"></span><button
+        type="button" class="minibtn ghost" id="editName" style="display:none">EDIT</button></div>
+      <div class="handlerow" id="nameRow" style="display:none">
+        <input id="handleInput" type="text" maxlength="12" placeholder="YOUR NAME" aria-label="Your name"
+               autocomplete="off" spellcheck="false" autocapitalize="characters">
+        <button type="button" class="minibtn" id="submitName">SUBMIT</button>
+        <button type="button" class="minibtn ghost" id="skipName">SKIP</button>
+        <div id="nameHint" style="display:none"></div>
+      </div>
+      <div id="overBtns">
+        <button id="againBtn">↻ PLAY AGAIN</button>
+        <button class="nav" id="titleBtn">MENU</button>
+      </div>
     </div>
-    <div id="overGlobal" style="display:none">
-      <div id="boardTabs"><button type="button" class="btab" data-tab="today">TODAY</button><button type="button" class="btab" data-tab="all">ALL TIME</button></div>
-      <div id="overRank"></div>
-      <table class="gboard" id="overBoard"><tbody></tbody></table>
-    </div>
-    <div id="overBtns">
-      <button id="againBtn">↻ RUN IT BACK</button>
-      <button id="titleBtn">← TITLE</button>
+    <div id="overSide">
+      <div id="overStats"></div>
+      <div id="overUnlock"></div>
+      <section id="overUpsWrap"><h4>YOUR UPGRADES</h4><div id="overUps"></div></section>
+      <section id="overGlobal" style="display:none">
+        <div id="boardTabs"><h4>LEADERBOARD</h4><button type="button" class="btab" data-tab="today">TODAY</button><button type="button" class="btab" data-tab="all">ALL TIME</button></div>
+        <div id="overRank"></div>
+        <table class="gboard" id="overBoard"><tbody></tbody></table>
+      </section>
     </div>
   </div>
   <div class="card hidden" id="pauseCard">
     <h1>PAUSED</h1>
-    <div class="sub">Take a breath.</div>
-    <div class="verbadge">__VERSION__</div>
     <button id="resumeBtn">► RESUME</button>
+    <button class="nav" data-go="guideCard">HOW TO PLAY</button>
+    <button class="nav" data-go="settingsCard">SETTINGS</button>
+    <button class="nav" id="quitBtn">END RUN</button>
   </div>
 </div>
 
@@ -1824,6 +1820,7 @@ document.addEventListener('keydown', e => {
     if (e.code === 'KeyR') rerollUpgrades();
     return;
   }
+  if (e.code === 'Escape' && screenOpen()) { closeScreen(); return; }   // item 120
   if (e.code === 'KeyR') reload();
   if (e.code === 'KeyQ') wantDash = true;
   if (e.code === 'KeyE' && state.running && !state.paused) wantUlt = true;
@@ -2662,7 +2659,7 @@ const enemyCore = (r, color, seg = 8) => new THREE.Mesh(new THREE.SphereGeometry
 // loading half. Every type wears one, the two bosses included.
 //
 //   • Loaded once at boot, and a run cannot start until every load settles
-//     (`assets.settled` — the title's ENTER ARENA reads LOADING until then). A failed load
+//     (`assets.settled` — the title's PLAY reads LOADING until then). A failed load
 //     falls back to the primitive look for that type, so a player behind a broken asset
 //     still gets a game; the playtest refuses that fallback, so it can never be what a
 //     green run tested.
@@ -2960,7 +2957,7 @@ function loadModels() {
     });
     assets.settled = true;
     const b = document.getElementById('startBtn');
-    b.disabled = false; b.textContent = '► ENTER ARENA';
+    b.disabled = false; b.textContent = '► PLAY';
     document.getElementById('dailyBtn').disabled = false;
   });
 }
@@ -3492,6 +3489,7 @@ const state = { running: false, paused: false, choosing: false, rerolled: false,
                 combo: 1, comboTimer: 0, betweenWaves: 0, pickupTimer: 8, shake: 0, time: 0, slowmo: 0, ult: 0, mutator: null,
                 charge: 0,   // item 40: RAILGUN charge, 0..1. Written only by setCharge()
                 grenadeCD: 0,   // item 46: seconds until G throws again
+                newMedals: [],   // item 121: medals this run earned, for the death screen
                 medicAt: [],   // item 44: the values of toSpawn at which a MEDIC takes the spawn
                 daily: null, pickupN: 0,   // item 43: the UTC day of a daily run, else null; pickups dropped so far
                 beam: false, beamTick: 0, evoDue: false,   // item 42: setBeam() writes beam
@@ -3647,6 +3645,7 @@ const ui = {
   odBanner: document.getElementById('odbanner'),
   odSub: document.getElementById('od-sub'),
 };
+const fmt = n => Number(n).toLocaleString('en-US');
 function updateScoreUI() { ui.score.textContent = state.score; }
 
 // Items 48, 119 — a long combo pays better per kill as well as counting for more: +25% for every
@@ -3785,7 +3784,7 @@ const medalQueue = [];
 let medalTO, medalShowing = false;
 function awardMedal(id) {
   if (medalSave.earned[id]) return;
-  medalSave.earned[id] = 1;
+  medalSave.earned[id] = 1; state.newMedals.push(id);
   saveMedals();   // rare (ten times in a profile's life), so a sync write here is free
   queueToast('MEDAL UNLOCKED', MEDALS.find(x => x.id === id));
 }
@@ -3829,7 +3828,7 @@ function hideMedalToast(cut) {
   if (cut) { void medalToast.offsetWidth; medalToast.style.transition = ''; }
 }
 function renderMedalGrid() {
-  document.getElementById('overMedals').innerHTML = MEDALS.map(m => {
+  document.getElementById('medalGrid').innerHTML = MEDALS.map(m => {
     const got = !!medalSave.earned[m.id];
     return `<div class="medal${got ? ' got' : ''}"><span class="mi">${m.icon}</span>` +
            `<b>${m.name}</b><i>${got ? 'EARNED' : m.hint}</i></div>`;
@@ -5287,108 +5286,6 @@ function drawMinimap() {
 }
 
 // ===========================================================================
-// Title-screen attract loop (item 54)
-// ===========================================================================
-// Rotating KEYBINDS / GLOBAL TOP 10 / INTEL panels. Ticked from animate() next to
-// updateEnv() — deliberately NOT a setInterval: a stray interval would keep firing
-// during gameplay and a second visit to the title would stack another one.
-//
-// These element refs are DELIBERATELY separate consts from the `overlay` /
-// `startCard` ones further down: animate() is called synchronously at the bottom of
-// this section, long before those initialize, so reading them here would throw a TDZ
-// ReferenceError out of module evaluation and trip the CDN-failure fatal card.
-const atOverlay = document.getElementById('overlay');
-const atCard = document.getElementById('startCard');
-const atZone = document.getElementById('attract');
-const atPanels = [...atZone.querySelectorAll('.apanel')];
-const atDots = [...document.querySelectorAll('.adot')];
-const atBoard = document.querySelector('#menuBoard tbody');
-const atBoardMsg = document.getElementById('menuBoardMsg');
-const PANEL_SECS = 7;
-
-let panelIdx = 0, panelT = 0, attractShown = false;
-// Board payload shared with the death screen. Fetched at most once per session from
-// the menu; refreshed for free from the death screen's rank GET / submit POST.
-let boardCache = null, boardFetching = false;
-
-function cacheBoard(data) {
-  if (data && Array.isArray(data.top) && Number.isFinite(data.total)) {
-    boardCache = { top: data.top, total: data.total };
-    // Item 57: BACK TO TITLE can beat the network. A returning player's submit POST
-    // fires at gameOver and resolves whenever it resolves — if they are already on
-    // the title by then, loadMenuBoard() has painted the PRE-run cache. Repaint here
-    // so the panel always shows the freshest data, including the run just finished.
-    if (attractVisible()) paintMenuBoard();
-  }
-}
-
-function showPanel(i) {
-  panelIdx = i; panelT = 0;
-  atPanels.forEach((p, j) => p.classList.toggle('show', j === i));
-  atDots.forEach((d, j) => d.classList.toggle('on', j === i));
-}
-
-function paintMenuBoard() {
-  const top = boardCache ? boardCache.top : [];
-  if (!top.length) {
-    atBoard.innerHTML = '';
-    atBoardMsg.textContent = boardCache ? 'NO RUNS YET — BE THE FIRST' : 'OFFLINE — BOARD UNAVAILABLE';
-    atBoardMsg.style.display = '';
-    return;
-  }
-  atBoard.innerHTML = BOARD_HEAD + boardRows(top, null, 0, 0);
-  atBoardMsg.textContent = `${boardCache.total} RUN${boardCache.total === 1 ? '' : 'S'} WORLDWIDE`;
-  atBoardMsg.style.display = '';
-}
-
-// ONE fetch per session, not one per rotation: GET /api/scores mints a submit token
-// on every call. The token this returns is thrown away on purpose — fetchRunToken()
-// owns the run's token, and TOKEN_TTL_MS can expire while the player sits on the menu.
-async function loadMenuBoard() {
-  if (boardCache || boardFetching) { paintMenuBoard(); return; }
-  boardFetching = true;
-  atBoardMsg.textContent = 'LOADING…'; atBoardMsg.style.display = '';
-  try {
-    const r = await fetch('/api/scores');
-    if (!r.ok) throw new Error('http ' + r.status);   // `make serve` 404s with HTML
-    cacheBoard(await r.json());
-  } catch {
-    // Board panel shows OFFLINE; the loop keeps rotating and never throws.
-  }
-  boardFetching = false;
-  paintMenuBoard();
-}
-
-atDots.forEach(d => d.addEventListener('click', () => {
-  showPanel(+d.dataset.panel);
-  // Buttons keep focus after a click in Chrome, and focus inside the card pauses
-  // the rotation — without this, tapping a dot would freeze the loop for good.
-  d.blur();
-}));
-
-// Visibility is DERIVED, not hooked at every show/hide site: `againBtn` re-shows
-// #startCard and startGame() then hides only #overlay, so the card keeps its
-// un-hidden class for the rest of the session. Testing both is what guarantees
-// "no rotation work while a run is in progress".
-function attractVisible() {
-  return !atOverlay.classList.contains('hidden') && !atCard.classList.contains('hidden');
-}
-
-function updateAttract(dt) {
-  const shown = attractVisible();
-  if (shown !== attractShown) {
-    attractShown = shown;
-    if (shown) { showPanel(0); loadMenuBoard(); }   // every visit starts on panel 1
-    return;                                         // no dwell on the transition frame
-  }
-  if (!shown) return;                               // zero work during a run
-  // Don't yank the panel away from someone reading the board or dragging a slider.
-  if (atZone.matches(':hover') || atCard.contains(document.activeElement)) return;
-  panelT += dt;
-  if (panelT >= PANEL_SECS) showPanel((panelIdx + 1) % atPanels.length);
-}
-
-// ===========================================================================
 // Loop
 // ===========================================================================
 const fpsEl = document.getElementById('fps');
@@ -5429,7 +5326,6 @@ function animate() {
     for (let i = 0; i < probe.turbo && state.running && !state.paused && !state.choosing; i++) update(dt);
   }
   updateEnv(raw);   // item 31: arena idles alive regardless of pause/choosing state
-  updateAttract(raw);   // item 54: title-screen panel rotation (no-ops during a run)
   if (settings.bloom) composer.render(); else renderer.render(scene, camera);
   if (settings.showFps) {
     fpsFrames++; fpsTime += raw;
@@ -5509,13 +5405,37 @@ const startCard = document.getElementById('startCard');
 const overCard = document.getElementById('overCard');
 const pauseCard = document.getElementById('pauseCard');
 
+// ----- which card is up (item 120) -----
+// One card at a time, on one overlay; null puts it away. How to play, records and settings are screens: opened from the title or the pause, and
+// BACK or Escape returns to whichever it was.
+const CARDS = ['startCard', 'overCard', 'pauseCard', 'guideCard', 'recordsCard', 'settingsCard'];
+const SCREENS = new Set(['guideCard', 'recordsCard', 'settingsCard']);
+let screenFrom = 'startCard';
+function showCard(id) {
+  overlay.classList.toggle('hidden', !id);
+  document.body.classList.toggle('menu', !!id && !state.running);   // the HUD belongs to a run
+  if (id) overlay.dataset.card = id;
+  for (const c of CARDS) document.getElementById(c).classList.toggle('hidden', c !== id);
+}
+const screenOpen = () => !overlay.classList.contains('hidden') && SCREENS.has(overlay.dataset.card);
+function openScreen(id) {
+  screenFrom = overlay.dataset.card || 'startCard';
+  showCard(id);
+  if (id === 'guideCard') openGuide(guideTab);
+  if (id === 'recordsCard') openRecords(recordTab);
+}
+function closeScreen() { showCard(screenFrom); }
+document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => openScreen(b.dataset.go)));
+document.querySelectorAll('.back').forEach(b => b.addEventListener('click', closeScreen));
+
 // ----- high score (persisted) -----
 const BEST_KEY = 'neonstrike.best';
 let bestScore = 0;
 try { bestScore = parseInt(localStorage.getItem(BEST_KEY), 10) || 0; } catch {}
 function renderBest() {
   const wrap = document.getElementById('bestWrap');
-  if (bestScore > 0) { wrap.style.display = ''; document.getElementById('bestScore').textContent = bestScore; }
+  if (bestScore > 0) { wrap.style.display = ''; document.getElementById('bestScore').textContent = fmt(bestScore); }
+  document.getElementById('guideBtn').classList.toggle('nudge', !bestScore);   // nobody has read it yet
 }
 renderBest();
 
@@ -5548,7 +5468,7 @@ let nameRowEditing = false;
 // land (and wipe `state` / `runToken`) while the player is still typing.
 let deathRun = { score: 0, wave: 0, token: null, day: null };
 // Single-use token guard. Set the moment a POST is in flight, consumed or waived,
-// so button + Enter + RUN IT BACK can never fire a second submit (which 403s).
+// so button + Enter + PLAY AGAIN can never fire a second submit (which 403s).
 let submitConsumed = true;
 // Set once a POST has rendered the board with the you-row highlight, so a slow
 // pre-submit rank GET resolving late cannot overwrite it with an unhighlighted one.
@@ -5616,7 +5536,7 @@ async function submitScore(name, run) {
   submitNameBtn.disabled = true;
   nameRow.style.display = 'none';
   submitNote.className = 'submitnote pending';
-  submitMsg.textContent = 'SUBMITTING SCORE…';
+  submitMsg.textContent = 'Submitting score…';
   try {
     const r = await fetch('/api/scores', {
       method: 'POST',
@@ -5628,7 +5548,7 @@ async function submitScore(name, run) {
     if (!day) cacheBoard(data);   // item 54: freshest board, zero extra requests (the menu's is all-time)
     if (run !== deathRun) return;   // a later death owns the card now
     submitNote.className = 'submitnote ok';
-    submitMsg.textContent = `SCORE SUBMITTED AS ${name || 'ANON'}`;
+    submitMsg.textContent = `Score submitted as ${name || 'ANON'}`;
     editNameBtn.style.display = '';
     // The POST already carries {rank,total,top} — render the board with no 2nd
     // request. renderGlobalBoard reveals #overGlobal; leave it hidden on failure.
@@ -5637,7 +5557,7 @@ async function submitScore(name, run) {
   } catch {
     if (run !== deathRun) return;
     submitNote.className = 'submitnote off';
-    submitMsg.textContent = 'OFFLINE — SCORE NOT SUBMITTED';
+    submitMsg.textContent = 'Offline: score not submitted';
     // Global section stays as the rank GET left it; the local recap is untouched.
   }
 }
@@ -5693,7 +5613,7 @@ function presentDeathSubmit(score, wave, token, day) {
     nameRow.style.display = '';
     handleInput.value = '';
     submitNote.className = 'submitnote pending';
-    submitMsg.textContent = 'NAME YOURSELF TO JOIN THE BOARD';
+    submitMsg.textContent = 'Enter a name to join the leaderboard';
     // No autofocus on touch — it throws the on-screen keyboard over the recap.
     if (!isTouch) handleInput.focus();
     revealNameRow();   // after focus, so this scroll has the last word (item 70)
@@ -5701,7 +5621,7 @@ function presentDeathSubmit(score, wave, token, day) {
   }
 }
 
-// SUBMIT — also the RUN IT BACK path, so a typed-but-unsent name is never lost.
+// SUBMIT — also the PLAY AGAIN path, so a typed-but-unsent name is never lost.
 // No-ops when there is nothing to send (already submitted, skipped, empty field).
 function submitTypedName() {
   if (submitConsumed || nameRowEditing) return;
@@ -5717,10 +5637,10 @@ handleInput.addEventListener('keydown', e => {
   if (nameRowEditing) handleInput.blur(); else submitTypedName();
 });
 skipNameBtn.addEventListener('click', () => {
-  submitConsumed = true;                   // RUN IT BACK must not resurrect the run
+  submitConsumed = true;                   // PLAY AGAIN must not resurrect the run
   nameRow.style.display = 'none';
   submitNote.className = 'submitnote pending';
-  submitMsg.textContent = 'RUN NOT SUBMITTED';
+  submitMsg.textContent = 'Score not submitted';
 });
 // EDIT is name-only: the token for THIS run is spent, so there is nothing to
 // re-POST. Say so rather than implying the board is about to change.
@@ -5782,7 +5702,7 @@ async function openBoardTab(tab) {
 }
 document.querySelectorAll('.btab').forEach(b => b.addEventListener('click', () => openBoardTab(b.dataset.tab)));
 
-// Shared by the death screen and the title screen's attract loop (item 54).
+// Shared by the death screen and the records screen.
 // Highlight the player's own row: first entry matching this run by name+score+wave
 // (rows carry no id, and array index ≠ rank under ties). Pass name=null for a
 // board with no run to highlight — no stored name can ever === null.
@@ -5793,7 +5713,7 @@ function boardRows(top, name, score, wave) {
     const isYou = !matched && r.name === name && r.score === score && r.wave === wave;
     if (isYou) matched = true;
     return `<tr class="${isYou ? 'you' : ''}"><td>${i + 1}</td><td>${escapeHtml(r.name)}</td>` +
-           `<td>${r.score}</td><td>${r.wave}</td></tr>`;
+           `<td>${fmt(r.score)}</td><td>${fmt(r.wave)}</td></tr>`;
   }).join('');
 }
 
@@ -5831,22 +5751,151 @@ function escapeHtml(s) {
   });
 })();
 
+// ----- records: the two boards and the medals (items 54, 41, 120) -----
+let recordTab = 'all';
+const menuBoards = {};                 // tab -> { data, at }; the death screen refreshes 'all' for free
+const MENU_BOARD_TTL = 60_000;
+function cacheBoard(data) {
+  if (!data || !Array.isArray(data.top) || !Number.isFinite(data.total)) return;
+  menuBoards.all = { data, at: Date.now() };
+  if (screenOpen() && recordTab === 'all') paintMenuBoard();
+}
+function paintMenuBoard(note) {
+  const b = menuBoards[recordTab], body = document.querySelector('#menuBoard tbody'), msg = document.getElementById('menuBoardMsg');
+  body.innerHTML = b && b.data.top.length ? BOARD_HEAD + boardRows(b.data.top, null, 0, 0) : '';
+  msg.textContent = !b ? note || 'LOADING…' : !b.data.top.length ? (recordTab === 'today' ? 'NO DAILY RUNS YET TODAY. BE THE FIRST' : 'NO RUNS YET. BE THE FIRST')
+    : `${fmt(b.data.total)} RUN${b.data.total === 1 ? '' : 'S'} ${recordTab === 'today' ? 'TODAY' : 'WORLDWIDE'}`;
+}
+// Each GET mints a submit token, thrown away here: fetchRunToken() owns the run's. Hence the TTL.
+async function openRecords(tab) {
+  recordTab = tab;
+  document.querySelectorAll('#recordTabs .seg').forEach(t => t.classList.toggle('on', t.dataset.tab === tab));
+  document.getElementById('medalGrid').style.display = tab === 'medals' ? '' : 'none';
+  document.getElementById('menuBoardWrap').style.display = tab === 'medals' ? 'none' : '';
+  if (tab === 'medals') { renderMedalGrid(); return; }
+  paintMenuBoard();
+  if (menuBoards[tab] && Date.now() - menuBoards[tab].at < MENU_BOARD_TTL) return;
+  let data = null;
+  try {
+    const r = await fetch('/api/scores' + (tab === 'today' ? '?day=' + utcDay() : ''));
+    if (r.ok) data = await r.json();   // `make serve` 404s with HTML
+  } catch {}
+  if (data && Array.isArray(data.top) && Number.isFinite(data.total)) menuBoards[tab] = { data, at: Date.now() };
+  if (recordTab === tab) paintMenuBoard('OFFLINE. LEADERBOARD UNAVAILABLE');
+}
+document.querySelectorAll('#recordTabs .seg').forEach(b => b.addEventListener('click', () => openRecords(b.dataset.tab)));
+
+// ----- how to play (item 120) -----
+// The numbers come off the live tables and the pictures off the live models, so a balance or an
+// art change is in here without anybody remembering to write it down.
+let guideTab = 'run';
+const keycap = (desk, touch) => `<span class="kbd">${isTouch ? touch : desk}</span>`;
+const GUIDE = {
+  run: () => `<p class="lead"><b>Clear every wave, pick an upgrade, survive as long as you can.</b> Health does not come back by itself, so keep moving and grab what enemies drop.</p>
+    <ol class="steps">
+      <li><b>Kill everything in the wave</b>Aim for the bright core of an enemy: that is a critical hit, for ${weaponCrit()}× damage.</li>
+      <li><b>Pick 1 of 3 upgrades</b>One after every wave. They stack, and last until you die. You can reroll the three once.</li>
+      <li><b>Keep your combo going</b>Each kill within 3 seconds of the last raises it, and a higher combo pays far more score. Taking a hit resets it.</li>
+      <li><b>Every 5th wave is a boss</b>Beat it to evolve one of your weapons into something much stronger.</li>
+      <li><b>Every 7th wave has a mutator</b>One rule changes, like only shooters or double the enemies. Its name is shown as the wave starts.</li>
+      <li><b>From wave ${OVERDRIVE_WAVE}, overdrive</b>Enemies get tougher every wave, and every kill is worth more.</li>
+    </ol>`,
+  controls: () => `<div class="ctl">${(isTouch
+    ? [['Left thumb', 'Move. Push further to sprint'], ['Right thumb', 'Drag to aim'], ['FIRE', 'Hold to shoot'], ['SWAP', 'Next weapon'], ['RELOAD', 'Reload'], ['JUMP', 'Jump'], ['DASH', 'Dash'], ['GREN', 'Grenade'], ['NOVA', 'Nova, when charged']]
+    : [['W A S D', 'Move'], ['MOUSE', 'Aim'], ['CLICK', 'Shoot'], ['1 2 3', 'Choose a weapon'], ['WHEEL', 'Next weapon'], ['R', 'Reload'], ['SHIFT', 'Sprint'], ['SPACE', 'Jump'], ['Q', 'Dash'], ['G', 'Grenade'], ['E', 'Nova, when charged'], ['ESC', 'Pause']])
+    .map(([k, what]) => `<div>${what}<span class="kbd">${k}</span></div>`).join('')}</div>`,
+  weapons: () => cardsOf([
+    { pic: 0, w: weapons[0], text: 'Fast and accurate, and it never runs out of ammo. Your default.' },
+    { pic: 1, w: weapons[1], text: `${weapons[1].pellets} pellets a shot. Huge damage up close, very little at range.` },
+    { pic: 2, w: weapons[2], text: 'Explodes and hurts everything near the hit. Best into a crowd.' },
+    { pic: 3, w: RAILGUN, text: railUnlocked ? 'Hold fire to charge, let go to shoot. Goes straight through a whole line of enemies.' : `Locked. Reach wave ${RAIL_UNLOCK_WAVE} once and it is yours in every run after.` },
+  ].map((c, i) => ({ pic: 'gun' + i, name: c.w.name, note: i === 3 && !railUnlocked ? 'LOCKED' : keycap(i + 1, i === 3 ? 'RAIL' : 'SWAP'), text: c.text,
+    pills: [`${c.w.damage}${c.w.pellets > 1 ? ' × ' + c.w.pellets : ''} damage`, `${c.w.baseMag} rounds`, c.w.reserve === Infinity ? 'Unlimited ammo' : 'Uses ammo pickups'] }))),
+  abilities: () => cardsOf([
+    { name: 'DASH', note: keycap('Q', 'DASH'), text: 'A quick burst in the direction you are moving. <b>Nothing can hurt you during it</b>, so dash through attacks, not away from them.' },
+    { name: 'GRENADE', note: keycap('G', 'GREN'), text: `Bounces, then explodes. Refills by itself in ${GRENADE_CD} seconds, so use it often. Stand clear: it can hurt you too.` },
+    { name: 'NOVA', note: keycap('E', 'NOVA'), text: 'Charges as you kill. When full, it blasts everything around you. Save it for when you are surrounded.' },
+    { name: 'SPRINT', note: keycap('SHIFT', 'STICK'), text: 'Faster than most enemies. Use it to break away and reload.' },
+    { name: 'JUMP', note: keycap('SPACE', 'JUMP'), text: 'Gets you out of a crowd. Kills made in the air pay a score bonus.' },
+    { name: 'PICKUPS', note: 'WALK OVER', text: 'Green beams restore health, yellow ones give ammo. Elites always drop one.' },
+  ]),
+  enemies: () => cardsOf([
+    { pic: 'chaser', name: 'CHASER', note: 'WAVE 1', text: 'Runs straight at you and bites. Keep backing up while you shoot.' },
+    { pic: 'shooter', name: 'SHOOTER', note: 'WAVE 2', text: 'Keeps its distance. It glows brighter just before it fires: step behind a pillar.' },
+    { pic: 'exploder', name: 'EXPLODER', note: 'WAVE 3', text: 'Blows up next to you. Shoot it early and it hurts its friends instead.' },
+    { pic: 'wasp', name: 'WASP', note: 'WAVE 4', text: 'Circles above, flashes, then dives. Move sideways as it drops.' },
+    { pic: 'splitter', name: 'SPLITTER', note: 'WAVE 4', text: 'Breaks into two or three small fast ones when it dies.' },
+    { pic: 'bulwark', name: 'BULWARK', note: 'WAVE 5', text: 'Its shield stops shots from the front. Get behind it, or dodge its charge and hit it while it is stunned.' },
+    { pic: 'medic', name: 'MEDIC', note: 'WAVE 8', text: `<b>Shoot it first.</b> It brings enemies back from the dead in ${REVIVE_T} seconds. Killing it stops the revive.` },
+    { pic: 'chaser', elite: true, name: 'ELITE', note: 'WAVE 3', text: 'Any enemy can come bigger, tinted and tougher. Always drops a pickup.' },
+    { pic: 'boss', name: 'WARDEN BOSS', note: 'WAVE 5, 15…', text: 'Fires spreads and rings of shots. Below half health it speeds up.' },
+    { pic: 'artillery', name: 'ARTILLERY BOSS', note: 'WAVE 10, 20…', text: 'Shells you from far away. Leave the red circles on the floor before they land.' },
+  ]),
+};
+const weaponCrit = () => baseMods().crit;
+const cardsOf = list => `<div class="gcards">${list.map(c => `<div class="gcard">${c.pic ? `<canvas width="480" height="300" data-pic="${c.pic}"${c.elite ? ' data-elite' : ''}></canvas>` : ''}
+  <div class="txt"><h3>${c.name}<i>${c.note}</i></h3><p>${c.text}</p>${c.pills ? `<div class="pills">${c.pills.map(t => `<span class="pill">${t}</span>`).join('')}</div>` : ''}</div></div>`).join('')}</div>`;
+function openGuide(tab) {
+  guideTab = tab;
+  document.querySelectorAll('#guideTabs .seg').forEach(t => t.classList.toggle('on', t.dataset.tab === tab));
+  const body = document.getElementById('guideBody');
+  body.innerHTML = GUIDE[tab](); body.scrollTop = 0;
+  body.querySelectorAll('canvas').forEach(c => { try { portrait(c); } catch {} });   // a picture is never worth an error
+}
+document.querySelectorAll('#guideTabs .seg').forEach(b => b.addEventListener('click', () => openGuide(b.dataset.tab)));
+
+// Draw one gun or enemy into a 2D canvas: posed alone in a scene of its own, rendered into a
+// corner of the game's canvas and copied out in the same task, before the next frame paints over
+// it. The enemy comes out of the pool and goes straight back; a gun is a clone sharing everything.
+const portraitScene = new THREE.Scene(), portraitCam = new THREE.PerspectiveCamera(30, 1.6, 0.1, 100);
+portraitScene.background = new THREE.Color(0x070b16);
+const portraitSun = new THREE.DirectionalLight(0xffffff, 2.2), portraitSky = new THREE.HemisphereLight(0x9fe9ff, 0x301028, 1.4);
+portraitSun.position.set(2, 4, 5); portraitScene.add(portraitSun, portraitSky);
+const PORTRAIT_HUE = { chaser: 0xff2e88, shooter: 0xb04bff, exploder: 0x8aff3a, wasp: 0x3af0ff, splitter: 0x1fffc3, bulwark: 0xff7a1a, medic: MEDIC_HUE, boss: 0xff2e88, artillery: 0xff8c14 };
+const _pBox = new THREE.Box3(), _pMid = new THREE.Vector3(), _pSize = new THREE.Vector3();
+function portrait(canvas2d) {
+  const pic = canvas2d.dataset.pic, gunI = pic.startsWith('gun') ? +pic[3] : -1, w = canvas2d.width, h = canvas2d.height;
+  let vis = null, obj;
+  const glow = gunGlowMat.color.getHex();
+  if (gunI >= 0) {
+    obj = new THREE.Group();
+    const g = weaponModels[gunI].clone(); g.visible = true; g.rotation.y = -Math.PI * 0.4; obj.add(g);
+    gunGlowMat.color.setHex([...weapons.slice(0, 3), RAILGUN][gunI].color);
+  } else {
+    const hue = canvas2d.hasAttribute('data-elite') ? new THREE.Color(PORTRAIT_HUE[pic]).lerp(new THREE.Color(ELITE_TINT.VOLATILE), 0.6).getHex() : PORTRAIT_HUE[pic];
+    vis = ENEMY_VISUALS[pic](hue, 1); obj = vis.root; obj.position.set(0, 0, 0); obj.rotation.set(0, 0.45, 0);
+  }
+  portraitSun.intensity = gunI >= 0 ? 9 : 2.2; portraitSky.intensity = gunI >= 0 ? 7 : 1.4;   // the guns are near-black metal
+  portraitScene.add(obj); obj.updateMatrixWorld(true);
+  _pBox.setFromObject(obj); _pBox.getCenter(_pMid); _pBox.getSize(_pSize);
+  const r = Math.max(_pSize.y, _pSize.x / 1.6, _pSize.z / 1.6) * 0.62;
+  portraitCam.position.set(_pMid.x, _pMid.y + r * 0.7, _pMid.z + r / Math.tan(Math.PI / 12)); portraitCam.lookAt(_pMid);
+  const pr = renderer.getPixelRatio(), el = renderer.domElement, k = Math.min(1, el.width / w, el.height / h);
+  renderer.setRenderTarget(null);
+  renderer.setViewport(0, 0, w * k / pr, h * k / pr); renderer.setScissor(0, 0, w * k / pr, h * k / pr); renderer.setScissorTest(true);
+  renderer.render(portraitScene, portraitCam);
+  canvas2d.getContext('2d').drawImage(el, 0, el.height - h * k, w * k, h * k, 0, 0, w, h);
+  renderer.setScissorTest(false); renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
+  portraitScene.remove(obj); gunGlowMat.color.setHex(glow);
+  if (vis) vis.dispose();
+}
+
 function togglePause() { if (state.paused) resumeGame(); else pauseGame(); }
 function pauseGame() {
   if (!state.running || state.paused) return;
   state.paused = true; releaseTrigger();   // or the release would fire on resume
   if (!isTouch) document.exitPointerLock();
-  startCard.classList.add('hidden'); overCard.classList.add('hidden');
-  pauseCard.classList.remove('hidden'); overlay.classList.remove('hidden');
+  showCard('pauseCard');
 }
 function resumeGame() {
   if (!state.running || !state.paused) return;
   state.paused = false;
-  pauseCard.classList.add('hidden'); overlay.classList.add('hidden');
+  showCard(null);
   clock.getDelta();   // drop the accumulated paused delta
   lockPointer();
 }
 document.getElementById('resumeBtn').addEventListener('click', resumeGame);
+document.getElementById('quitBtn').addEventListener('click', () => { state.lastHitBy = 'QUIT'; gameOver(); });
 
 function resetGame() {
   enemies.forEach(disposeEnemy); enemies.length = 0;
@@ -5908,7 +5957,7 @@ function resetGame() {
   setMood(1, true);   // item 28: snap arena mood back to the wave-1 baseline on restart
   resetEnv();         // item 31: settle trims/caps/dust glitch state to idle
   gridUniforms.uTime.value = 0; gridUniforms.uRipples.value.forEach(r => r.set(0, 0, -1e3, 0)); rippleIdx = 0;
-  state.lastHitBy = null; state.upgrades = []; state.waveClean = false;
+  state.lastHitBy = null; state.upgrades = []; state.newMedals = []; state.waveClean = false;
   // Item 41: drop any medal toast (and anything still queued behind it) hard, and settle
   // the blast tally — a restart taken mid-explosion must not carry either into wave 1.
   hideMedalToast(true); blastKills = 0; blastCounting = false;
@@ -5952,7 +6001,7 @@ function startGame(daily = false) {
   probe.runs++;                      // item 105: a restart under one harness seed is another run
   if (daily) setDaily(utcDay());
   fetchRunToken();   // item 39: grab a fresh submit token for this run (fire-and-forget)
-  overlay.classList.add('hidden');
+  showCard(null);
   state.running = true; state.paused = false;
   lockPointer();
   startWave(1);
@@ -5966,26 +6015,18 @@ function gameOver() {
   if (!isTouch) document.exitPointerLock();
   const st = state.stats;
   const acc = st.shots > 0 ? Math.round(st.hits / st.shots * 100) : 0;
-  document.getElementById('overKiller').textContent =
-    `FLATLINED BY: ${state.lastHitBy || 'THE ARENA'} — WAVE ${state.wave}`;
+  const quit = state.lastHitBy === 'QUIT';
+  document.getElementById('overKiller').textContent = quit ? 'You ended the run' : `Killed by: ${state.lastHitBy || 'THE ARENA'}`;
   let fav = '—', favN = 0;   // stable order: earlier weapon wins ties
   for (const w of weapons) { const n = st.wkills[w.name] || 0; if (n > favN) { favN = n; fav = w.name; } }
   document.getElementById('overStats').innerHTML =
-    `<div class="stat"><b>${st.kills}</b>KILLS</div>` +
+    `<div class="stat"><b>${fmt(st.kills)}</b>KILLS</div>` +
     `<div class="stat"><b>${acc}%</b>ACCURACY</div>` +
-    `<div class="stat"><b>${st.crits}</b>CRITS</div>` +
     `<div class="stat"><b>x${st.bestCombo}</b>BEST COMBO</div>` +
-    `<div class="stat"><b>${Math.round(st.dmgDealt)}</b>DMG DEALT</div>` +
-    `<div class="stat"><b>${Math.round(st.dmgTaken)}</b>DMG TAKEN</div>` +
-    `<div class="stat"><b>${st.style}</b>STYLE PTS</div>` +
-    `<div class="stat"><b class="txt">${fav}</b>FAV WEAPON</div>`;
+    `<div class="stat"><b class="txt">${fav}</b>TOP WEAPON</div>`;
   const ups = document.getElementById('overUps');
   ups.innerHTML = state.upgrades.map(u => `<span class="chip ${u.rarity}">${u.name}</span>`).join('');
-  ups.style.display = state.upgrades.length ? 'flex' : 'none';
-  // Item 40: tease the unlock, or confirm the one this run just earned; then nothing.
-  document.getElementById('overUnlock').textContent =
-    !railUnlocked ? `REACH WAVE ${RAIL_UNLOCK_WAVE} TO UNLOCK: RAILGUN`
-    : !weapons.includes(RAILGUN) ? (isTouch ? 'RAILGUN UNLOCKED: TAP RAIL NEXT RUN' : 'RAILGUN UNLOCKED: PRESS 4 NEXT RUN') : '';
+  document.getElementById('overUpsWrap').style.display = state.upgrades.length ? '' : 'none';
   // Item 41: VETERAN lands here because it is the one medal with no in-run moment — the
   // recap stamp below IS its feedback, so it never toasts. Flush the counters this run
   // accumulated, then hard-cut whatever toast is on screen: the death card owns the
@@ -5995,14 +6036,19 @@ function gameOver() {
   saveMedals();
   hideMedalToast(true);
   renderMedalGrid();
+  // What this run earned, and nothing else: the full medal wall lives under LEADERBOARD & MEDALS.
+  // Item 40: tease the RAILGUN, or confirm it on the run that just earned it.
+  const rail = !railUnlocked ? `Reach wave ${RAIL_UNLOCK_WAVE} to unlock the RAILGUN`
+    : !weapons.includes(RAILGUN) ? (isTouch ? 'RAILGUN UNLOCKED: TAP RAIL NEXT RUN' : 'RAILGUN UNLOCKED: PRESS 4 NEXT RUN') : '';
+  document.getElementById('overUnlock').innerHTML =
+    state.newMedals.map(id => MEDALS.find(m => m.id === id)).map(m => `<div class="medalnew">${m.icon} Medal earned: ${m.name}</div>`).join('') + (rail && `<div>${rail}</div>`);
   const isNewBest = !state.daily && state.score > bestScore;   // item 43: BEST is a normal run's record
   if (isNewBest) { bestScore = state.score; try { localStorage.setItem(BEST_KEY, bestScore); } catch {} renderBest(); }
-  document.getElementById('finalScore').textContent = state.score;
-  document.querySelector('#overBest b').textContent = bestScore;
-  document.getElementById('overSub').textContent =
-    (isNewBest ? '★ NEW BEST — ' : '') + `You reached wave ${state.wave}.`;
-  startCard.classList.add('hidden'); pauseCard.classList.add('hidden');
-  overCard.classList.remove('hidden'); overlay.classList.remove('hidden');
+  document.getElementById('finalScore').textContent = fmt(state.score);
+  const sub = document.getElementById('overSub');
+  sub.className = isNewBest ? 'best' : '';
+  sub.textContent = `Wave ${state.wave}` + (isNewBest ? ' · ★ NEW BEST' : bestScore ? ` · Your best: ${fmt(bestScore)}` : '');
+  showCard('overCard');
   // Fire-and-forget: pass the final stats AND this run's token by value so the
   // async resolution can't read post-reset state. Never awaited — the card is
   // already rendered, and a first-timer may sit here typing for a while.
@@ -6011,7 +6057,7 @@ function gameOver() {
 
 document.getElementById('startBtn').addEventListener('click', () => startGame());
 document.getElementById('dailyBtn').addEventListener('click', () => startGame(true));
-// Item 102 — ENTER ARENA reads LOADING until the models settle (see "glTF models").
+// Item 102 — PLAY reads LOADING until the models settle (see "glTF models").
 { const b = document.getElementById('startBtn'); b.disabled = true; b.textContent = 'LOADING…'; document.getElementById('dailyBtn').disabled = true; }
 loadModels();
 document.getElementById('againBtn').addEventListener('click', () => {
@@ -6019,25 +6065,20 @@ document.getElementById('againBtn').addEventListener('click', () => {
   // run: submit it first (no-op in every other case), then restart. Safe because
   // the POST body is built synchronously from values captured at gameOver.
   submitTypedName();
-  overCard.classList.add('hidden'); startCard.classList.remove('hidden');
+  showCard('startCard');
   startGame(!!state.daily);   // the same kind of run again; past midnight, the new day's
 });
-// Item 57: the title screen was unreachable after the first run without a reload,
-// so item 54's attract loop only ever ran once per session. Tear the run down HERE
+// Item 57. Tear the run down HERE
 // rather than leaning on the next startGame() — the arena sits visible behind the
 // title card, and a frozen field of last run's corpses is not a menu backdrop.
 function returnToTitle() {
   resetGame();                       // idempotent; startGame() calling it again is free
   state.running = false; state.paused = false;
   if (!isTouch) document.exitPointerLock();   // gameOver() already did; keep it self-contained
-  overCard.classList.add('hidden'); pauseCard.classList.add('hidden');
-  startCard.classList.remove('hidden'); overlay.classList.remove('hidden');
-  // No attract call here on purpose: updateAttract() derives visibility per frame and
-  // owns the hidden→shown transition (panel 0, board repaint, dwell reset). Driving it
-  // from this site too would double-fire it.
+  showCard('startCard');
 }
 document.getElementById('titleBtn').addEventListener('click', () => {
-  submitTypedName();                 // same name-safety as RUN IT BACK; no-op otherwise
+  submitTypedName();                 // same name-safety as PLAY AGAIN; no-op otherwise
   returnToTitle();
 });
 ui.slots.forEach(s => s.addEventListener('click', () => selectWeapon(+s.dataset.w)));

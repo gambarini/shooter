@@ -136,7 +136,7 @@ Three things the game itself had to learn, all in `probe` near the input handler
 
 ## Booted means the models have loaded (item 102)
 
-The game loads its glTF models at boot, and until they settle ENTER ARENA is disabled and
+The game loads its glTF models at boot, and until they settle PLAY is disabled and
 `startGame()` returns early. A scenario that clicked through before then would wait forever
 on a run that never began. So every wait for a page to boot — the first boot, `reload()`,
 and `ab`'s `goto()` — waits on `BOOTED` from `probes.mjs`, never on `__neonReady` alone.
@@ -283,9 +283,8 @@ would also wipe the medals, best score and name saved in the profile you kept.
     scenarios/rail.mjs   the RAILGUN: persistent unlock, charge, pierce, interruptions, touch slot (item 40)
     scenarios/evolve.mjs weapon evolutions: the boss offers, and each evolved gun fired (item 42)
     scenarios/daily.mjs  the daily run is the same run twice; the TODAY and ALL TIME tabs against a stubbed fetch (item 43)
-    scenarios/medic.mjs  the MEDIC: patient, heal, ward, flight, and the beam's lifetime (item 44)
+    scenarios/medic.mjs  the MEDIC: who it revives, when, at what strength, and what ends it (items 44, 118)
     scenarios/grenade.mjs the grenade: arc, sticking, fuse, splash, cooldown, touch button (item 46)
-    scenarios/bank.mjs   combo banking: the pool's arithmetic, the bank key, forfeits, the recap (item 48)
     scenarios/input.mjs  held fire: the dry click's rate, and a cancelled touch (item 112)
     stage.mjs          a frozen arena to put chosen enemies on, for the last three (item 103)
 
@@ -305,7 +304,7 @@ it owes.
 CDP, because a page cannot resize itself — and asserts that each card's primary button
 both hit-tests as itself and lies inside the viewport, then **clicks it with a dispatched
 input event**. `el.click()` would not do: on the pre-fix build the synthetic call happily
-started a run with `ENTER ARENA` 100px below the fold, which is how the bug survived three
+started a run with the start button 100px below the fold, which is how the bug survived three
 sessions. Two things it must keep doing: `ctx.reload()` after enabling touch emulation
 (`isTouch` in `index.html` is a boot-time const, so metrics alone measure the desktop
 layout at phone size and never exercise the touch half), and `ctx.reload()` — not
@@ -331,15 +330,11 @@ underneath `#overBtns`, which is why the assertion hit-tests `#handleInput` and
 - **the 1280x950 leg** — a control, not a bug site. It is the height at which the card
   fits, so it is what fails if a short-viewport fix ever starts scrolling a tall window.
 
-Item 71 added `bandPaint`, which is about what the footer PAINTS rather than what it can
-reach: while the card scrolls the band must be fully opaque (`rgb(...)`, no
-background-image — a gradient is how the pre-fix build let leaderboard rows show through
-beside RUN IT BACK) and its fade ramp must be showing; while it does not scroll, neither
-may paint at all. Both are driven by one `scroll(nearest block)` timeline and the ramp's
-lives on a `::before`, so the check reads `getComputedStyle(row, '::before')` in **both**
-states and a tail check fails the scenario if a run only ever saw one of them — "opacity
-0, no band" is also what a rule that never applied looks like, and a single-state check
-could not tell the two apart.
+Item 121 gave the death card its restart buttons a column of their own, so only a narrow phone
+still has a sticky footer; `footerCovers` holds it opaque and flush with the card. Item 120's
+`screens` walks every menu screen from the title and from a pause, at every size: opens, fits,
+reads to its end, comes back. It also reads the guide's pictures back, because a portrait that
+failed to draw is caught on purpose in the game and would otherwise be a silent black box.
 
 `chaos` (item 64) is the shape for a scenario that reuses every existing assertion and
 changes only *when* they are taken. `soak` restarts at tidy moments; read the comments in

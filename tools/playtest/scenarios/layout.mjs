@@ -1,7 +1,7 @@
 // Card reachability on short viewports (roadmap items 67 and 70).
 //
 // The bug this exists to prevent: the title card grew (attract loop, name entry, a
-// second death-screen button) until `ENTER ARENA` sat below the fold inside the card's
+// second death-screen button) until the start button sat below the fold inside the card's
 // own `max-height:94vh` scroll box, and `document.elementFromPoint` at its centre
 // returned `#overlay`. Items 47, 56 and 57 each hit it, and item 47 papered over it
 // with an oversized viewport — which is exactly why no automated run ever saw it.
@@ -38,6 +38,7 @@ const VIEWPORTS = [
   { name: 'laptop 1280x700',        width: 1280, height: 700, touch: false },
   { name: 'mobile landscape 844x390', width: 844, height: 390, touch: true },
   { name: 'desktop 1280x950',       width: 1280, height: 950, touch: false },
+  { name: 'mobile portrait 390x844', width: 390, height: 844, touch: true },
 ];
 
 // The whole assertion, in the page: the button's own centre must hit the button, and
@@ -81,42 +82,50 @@ async function nameRowReachable(ctx, vp, label) {
   if (vp.touch) ctx.check(`${vp.name}: ${label} does not autofocus (no on-screen keyboard)`, !nr.focused);
 }
 
-// Item 71 — what the sticky footer PAINTS, which the reachability checks above are blind
-// to: a band can be perfectly clickable and still have the leaderboard showing through it.
-// Two things must hold at once. While the card scrolls, the band is opaque (nothing behind
-// it stays legible) and its ramp — the `::before` strip ABOVE the band — is showing. While
-// it does not scroll, neither paints at all: that is item 67's property, and a fix for a
-// short viewport must not start smudging a tall one.
-//
-// Both are driven by one `scroll(nearest block)` timeline, and the ramp's lives on a
-// pseudo-element — so reading them in BOTH states is the only way to tell a timeline that
-// resolved from a rule that simply never applied (which also looks like "opacity 0, no
-// band"). The tail check below fails the scenario if the run never saw both states.
-async function bandPaint(ctx, vp, label, rowSel, cardId) {
-  const b = JSON.parse(await ctx.eval(`const r = document.querySelector('${rowSel}');
-    const c = document.getElementById('${cardId}');
-    if (!r || !c) return JSON.stringify({ found: false });
-    const cs = getComputedStyle(r), ramp = getComputedStyle(r, '::before');
-    return JSON.stringify({ found: true, bg: cs.backgroundColor, img: cs.backgroundImage,
-      ramp: Number(ramp.opacity), rampH: ramp.height,
-      sh: c.scrollHeight, ch: c.clientHeight, overflows: c.scrollHeight > c.clientHeight + 1 });`));
-  if (!b.found) { ctx.check(`${vp.name}: ${label} exists`, false); return null; }
-  ctx.log(`${vp.name} — ${label}: ${b.sh}px of content in ${b.ch}px, band ${b.bg} / ${b.img}, ` +
-          `ramp ${b.rampH} at opacity ${b.ramp}`);
-  const painted = `background ${b.bg} / ${b.img}`;
-  if (b.overflows) {
-    // `rgb(...)` with no alpha channel is the only fully opaque form; a gradient would
-    // come back as background-image, which is how the pre-fix build let text through.
-    ctx.check(`${vp.name}: ${label} band is opaque while the card scrolls`,
-              /^rgb\([^)]*\)$/.test(b.bg) && b.img === 'none', painted);
-    ctx.check(`${vp.name}: ${label} fade ramp is showing`, b.ramp === 1, `opacity ${b.ramp}`);
-  } else {
-    ctx.check(`${vp.name}: ${label} paints no band when nothing overflows`,
-              b.bg === 'rgba(0, 0, 0, 0)' && b.img === 'none', painted);
-    ctx.check(`${vp.name}: ${label} paints no ramp when nothing overflows`, b.ramp === 0,
-              `opacity ${b.ramp}`);
-  }
-  return b;
+// Items 71, 121 — what the sticky footer PAINTS, which the reachability checks are blind to: it
+// can be perfectly clickable and still have the leaderboard showing through it, or under it.
+// Only a narrow phone has one. A row is parked behind it and one just past it, and no pixel
+// column of the footer may show either: the background is opaque and it ends with the card.
+async function footerCovers(ctx, vp, label) {
+  const b = await ctx.eval(`const r = document.getElementById('overBtns'), c = document.getElementById('overCard');
+    const cs = getComputedStyle(r), q = r.getBoundingClientRect(), k = c.getBoundingClientRect();
+    return { pos: cs.position, bg: cs.backgroundColor, scrolls: c.scrollHeight > c.clientHeight + 1, gap: k.bottom - q.bottom, wide: q.left <= k.left + 1 && q.right >= k.right - 1 };`);
+  if (b.pos !== 'sticky') return ctx.check(`${vp.name}: ${label} needs no footer`, vp.width > 700, JSON.stringify(b));
+  ctx.check(`${vp.name}: ${label} footer hides what scrolls behind it`,
+            b.scrolls && /^rgb\([^)]*\)$/.test(b.bg) && b.gap <= 0.5 && b.wide, JSON.stringify(b));
+}
+
+// Item 120 — the menu's screens. Each opens from its button, fits the window, can be read to its
+// end, and gives the place back on BACK and on Escape, whether it was opened from the title or
+// from a pause. The guide's pictures are drawn, and the enemies posing for them are handed back.
+async function screens(ctx, vp) {
+  const out = await ctx.eval(`return (async () => { const p = window.__probe, $ = id => document.getElementById(id), bad = [], wait = ms => new Promise(r => setTimeout(r, ms));
+    const up = () => ['startCard', 'overCard', 'pauseCard', 'guideCard', 'recordsCard', 'settingsCard'].filter(c => !$(c).classList.contains('hidden') && !$('overlay').classList.contains('hidden')).join();
+    const fits = (what, el) => { const r = el.getBoundingClientRect(); if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) bad.push(what + ' outside the window'); };
+    const hits = (what, el) => { const r = el.getBoundingClientRect(), t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); if (!t || !(el === t || el.contains(t))) bad.push(what + ' covered'); };
+    const live = () => Object.entries(p.live).filter(([k]) => k.endsWith('Vis')).reduce((n, [, l]) => n + l.length, 0), before = live(); let pictures = 0, blank = 0;
+    const tour = home => {
+      for (const id of ['guideCard', 'recordsCard', 'settingsCard']) {
+        const b = [...$(home).querySelectorAll('[data-go]')].find(b => b.dataset.go === id); if (!b) { if (home === 'startCard') bad.push('no way to ' + id); continue; }
+        fits(home + ' > ' + id, b); hits(home + ' > ' + id, b); b.click(); if (up() !== id) bad.push(id + ' did not open: ' + up());
+        const card = $(id), body = card.querySelector('.sbody'), back = card.querySelector('.back');
+        for (const t of card.querySelectorAll('.seg').length ? card.querySelectorAll('.seg') : [back]) {
+          if (t !== back) { hits(id + ' tab ' + t.dataset.tab, t); t.click(); }
+          fits(id, card); hits(id + ' back', back); if (body.scrollWidth > body.clientWidth + 1) bad.push(id + ' scrolls sideways');
+          body.scrollTop = 1e6; const last = [...body.querySelectorAll('p, li, .srow, .ctl div, .medal')].filter(e => e.offsetHeight).pop();
+          if (last && last.getBoundingClientRect().bottom > body.getBoundingClientRect().bottom + 1) bad.push(id + ' has an unreachable end');
+          for (const c of body.querySelectorAll('canvas')) { pictures++; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, seen = new Set(); for (let i = 0; i < d.length; i += 404) seen.add(d[i] << 16 | d[i + 1] << 8 | d[i + 2]); if (seen.size < 4) blank++; }
+        }
+        if (id === 'settingsCard') { p.setKey('Escape', true); p.setKey('Escape', false); } else back.click();
+        if (up() !== home) bad.push('leaving ' + id + ' went to ' + (up() || 'the game'));
+      } };
+    p.driven = true; tour('startCard'); p.fn.startGame(); p.fn.togglePause(); tour('pauseCard');
+    const held = p.state.paused && p.state.running; $('resumeBtn').click(); const resumed = !p.state.paused && up() === '';
+    p.fn.togglePause(); $('quitBtn').click(); const ended = up() === 'overCard' && !p.state.running && $('overKiller').textContent; p.fn.returnToTitle();
+    return { bad, pictures, blank, left: live() - before, held, resumed, ended, home: up() }; })();`, { awaitPromise: true });
+  ctx.check(`${vp.name}: every menu screen opens, fits, reads to its end and goes back`, !out.bad.length, out.bad.join(' · ') || 'title and pause');
+  ctx.check(`${vp.name}: the guide draws all its pictures and keeps no model`, out.pictures === 28 && !out.blank && out.left === 0, `${out.pictures} pictures, ${out.blank} blank, ${out.left} kept`);
+  ctx.check(`${vp.name}: a pause survives its screens, resumes, and END RUN ends it`, out.held && out.resumed && /ended/.test(out.ended) && out.home === 'startCard', JSON.stringify(out));
 }
 
 // A REAL click, at the coordinates the hit test just measured. `el.click()` is not a
@@ -189,7 +198,6 @@ async function touchButtons(ctx) {
 export default async function layout(ctx) {
   await touchButtons(ctx);
   await ctx.eval(`localStorage.removeItem('neonstrike.railgun'); return true;`);
-  const bands = [];
   for (const vp of VIEWPORTS) {
     await ctx.send('Emulation.setDeviceMetricsOverride',
                    { width: vp.width, height: vp.height, deviceScaleFactor: 1, mobile: vp.touch });
@@ -210,14 +218,14 @@ export default async function layout(ctx) {
 
     // ---------------------------------------------------------------- title card
     const startRect = await reachable(ctx, vp.name, '#startBtn');
-    bands.push(await bandPaint(ctx, vp, 'title footer', '#startRow', 'startCard'));
     await shot(ctx, `title-${vp.width}x${vp.height}`);
+    await screens(ctx, vp);
 
     // The hit test says the pixel belongs to the button; this says the game actually
     // starts from a real click at that size — the thing item 47's viewport override hid.
     if (startRect) await clickAt(ctx, startRect);
     const running = await ctx.eval('return window.__probe.state.running === true;');
-    ctx.check(`${vp.name}: clicking ENTER ARENA starts a run`, running);
+    ctx.check(`${vp.name}: clicking PLAY starts a run`, running);
 
     // ---------------------------------------------------------------- death card
     // Reported, not asserted: the upgrade screen is not in this item's scope, but it is
@@ -252,7 +260,6 @@ export default async function layout(ctx) {
       await reachable(ctx, vp.name, '#againBtn');
       await reachable(ctx, vp.name, '#titleBtn');
       await nameRowReachable(ctx, vp, 'first-timer name row');
-      bands.push(await bandPaint(ctx, vp, 'death footer', '#overBtns', 'overCard'));
       await shot(ctx, `death-${vp.width}x${vp.height}`);
 
       // …and again once the global board lands UNDER the row. `make playtest` is
@@ -269,18 +276,13 @@ export default async function layout(ctx) {
           return true;`);
         await sleep(150);
         await nameRowReachable(ctx, vp, 'name row survives the board');
-        bands.push(await bandPaint(ctx, vp, 'death footer under the board', '#overBtns', 'overCard'));
+        await footerCovers(ctx, vp, 'death card with the board');
+        await reachable(ctx, `${vp.name}, board up`, '#againBtn');
         await shot(ctx, `death-board-${vp.width}x${vp.height}`);
       }
       await ctx.eval('window.__probe.fn.returnToTitle(); return true;');
     }
   }
-
-  // Without both states the bandPaint checks above are vacuous — see its header.
-  const seen = bands.filter(Boolean);
-  ctx.check('sticky footer measured both scrolling and fitting',
-            seen.some(b => b.overflows) && seen.some(b => !b.overflows),
-            `${seen.filter(b => b.overflows).length} scrolling / ${seen.filter(b => !b.overflows).length} fitting`);
 
   // ---------------------------------------------------------------- teardown
   await ctx.send('Emulation.clearDeviceMetricsOverride');

@@ -33,7 +33,7 @@ export default async function rail(ctx) {
   await ctx.eval(`window.__probe.fn.startWave(9); window.__probe.fn.gameOver(); return true;`);
   s = await look();
   ctx.check('rail: dying at wave 9 leaves it locked and the recap teases it',
-            !s.saved && s.recap === 'REACH WAVE 10 TO UNLOCK: RAILGUN', show(s));
+            !s.saved && s.recap === 'Reach wave 10 to unlock the RAILGUN', show(s));
 
   // ------------------------------------------------------------------ the unlock
   await start();

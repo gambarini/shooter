@@ -54,7 +54,7 @@ export default async function soak(ctx) {
 
   // --- run 1 ------------------------------------------------------------
   const snapA = last = await ctx.eval(`document.getElementById('startBtn').click(); ${SNAPSHOT}`);
-  ctx.check('run 1 starts from the ENTER ARENA button',
+  ctx.check('run 1 starts from the PLAY button',
             snapA.state.running === true && snapA.state.wave === 1, `wave=${snapA.state.wave}`);
   await ctx.eval(`window.__probe.turbo = ${cfg.turbo}; window.__bot.start(); return true;`);
 

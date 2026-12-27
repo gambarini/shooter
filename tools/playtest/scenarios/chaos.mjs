@@ -224,7 +224,7 @@ export default async function chaos(ctx) {
   // The pristine t = 0 every later restart is compared against. Same shape as soak's
   // snapA, and taken the same way.
   const first = await ctx.eval(`document.getElementById('startBtn').click(); ${SNAPSHOT}`);
-  ctx.check('chaos: run 1 starts from the ENTER ARENA button',
+  ctx.check('chaos: run 1 starts from the PLAY button',
             first.state.running === true && first.state.wave === 1, `wave=${first.state.wave}`);
   prev = first;
   let beforeLast = first;

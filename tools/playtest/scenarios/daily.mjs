@@ -58,7 +58,7 @@ export default async function daily(ctx) {
     document.getElementById('againBtn').click(); const again = s(); p.fn.gameOver();
     p.fn.returnToTitle(); document.getElementById('startBtn').click(); const normal = s(); p.fn.gameOver();
     return { title, on, again, normal, bestKept: best === best2 };`);
-  ctx.check('daily: DAILY RUN starts today\'s run, RUN IT BACK repeats it, and ENTER ARENA leaves it',
+  ctx.check('daily: DAILY RUN starts today\'s run, RUN IT BACK repeats it, and PLAY leaves it',
             mode.title[0] === null && mode.on[0] === today && mode.on[1] === 'DAILY ' + today.slice(5) && mode.again[0] === today && mode.normal[0] === null && !mode.normal[1], show(mode));
   ctx.check('daily: a daily score does not overwrite the normal BEST', mode.bestKept, show(mode));
 
@@ -85,5 +85,5 @@ export default async function daily(ctx) {
             d.second.tab === 'ALL TIME' && /ALLTIMER/.test(d.second.rows) && show(d.asked) === '["/api/scores"]' && show(d.back) === show(d.first), show([d.second, d.asked]));
   ctx.check('daily: a normal score carries no day and lands on ALL TIME',
             !('mode' in n.post[2]) && !('day' in n.post[2]) && n.first.tab === 'ALL TIME' && /WORLDWIDE/.test(n.first.rank) && show(n.asked) === show(['/api/scores?day=' + today]), show([n.first, n.asked]));
-  ctx.check('daily: with no server the recap stands and says so', !off.first.shown && /OFFLINE/.test(off.first.note), show(off.first));
+  ctx.check('daily: with no server the recap stands and says so', !off.first.shown && /offline/i.test(off.first.note), show(off.first));
 }
