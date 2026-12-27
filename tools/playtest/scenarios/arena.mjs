@@ -234,15 +234,18 @@ export default async function arena(ctx) {
     p.player.pos.x = 0; p.player.pos.z = 64; p.player.vel.set(0, 0, 0);
     p.state.nextMutator = p.MUTATORS.find(m => m.name === 'SWARM');
     p.fn.startWave(7); ${PARK}
-    // clearMutator() is what ends a mutator, and it fires from nextWaveCheck at the gap —
-    // startWave never touches a live one. Driving startWave directly has to stand in for
-    // it, or this would only prove that a mutator left set still owns the floor.
-    p.state.mutator = null;
     p.fn.startWave(8); ${PARK}
     return true;`);
   const after7 = (await ctx.snapshot()).arena;
   ctx.check('arena: the next wave leaves the mutator floor behind', after7.sig === w[8].sig,
             `${after7.name}/${after7.count} vs plain wave 8 ${w[8].name}/${w[8].count}`);
+  // Item 85 — and the rest of the mutator with it. FRENZY, because it also takes over the HUD.
+  const spent = await ctx.eval(`const p = window.__probe, ammo = () => document.getElementById('ammo').textContent;
+    p.fn.startWave(8); const plain = p.state.toSpawn;
+    p.state.nextMutator = p.MUTATORS.find(m => m.name === 'FRENZY'); p.fn.startWave(7); const during = ammo();
+    p.fn.startWave(8); const out = { during, after: ammo(), mutator: p.state.mutator, plain, spawns: p.state.toSpawn }; ${PARK} return out;`);
+  ctx.check('arena: a wave entered without a gap ends the last one\'s mutator, ammo counter included',
+            spent.during.startsWith('∞') && !spent.after.startsWith('∞') && spent.mutator === null && spent.spawns === spent.plain, JSON.stringify(spent));
 
   // ---- 4. determinism -------------------------------------------------------
   // The same wave, re-entered from a different one, is the same floor. This is the check

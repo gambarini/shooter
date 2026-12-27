@@ -3434,6 +3434,10 @@ function clearMutator() {
   if (!reloading) updateAmmoUI();   // FRENZY showed ∞ — restore the real counter
 }
 function startWave(n) {
+  // Item 85 — a mutator belongs to one wave. nextWaveCheck normally ended it a gap ago; this is
+  // for whoever gets here without one. Not a bare null: clearMutator also lifts the mood and
+  // puts the ammo counter back after FRENZY.
+  clearMutator();
   state.wave = n;
   state.waveClean = true;   // item 41 — UNTOUCHABLE; any hit taken this wave clears it
   if (n >= 15) awardMedal('survivor');
@@ -5838,7 +5842,7 @@ function resetGame() {
   state.pool = 0; state.tally = 0; wantBank = false; updatePoolUI();   // item 48
   state.score = 0; state.wave = 0; state.combo = 1; state.comboTimer = 0;
   state.toSpawn = 0; state.betweenWaves = 0; state.pickupTimer = 8; state.shake = 0;
-  state.time = 0; state.slowmo = 0; state.choosing = false; state.rerolled = false; state.mutator = null;
+  state.time = 0; state.slowmo = 0; state.choosing = false; state.rerolled = false; state.mutator = null;   // a bare null on purpose: setMood(1, true) and updateWeaponUI() below do the rest
   // Item 82: drop a reconfigure caught mid-sink and put the wave-1 floor back — WHOLE.
   // Unguarded on purpose: a restart owes the player the wave-1 arena, not the wave-1 arena
   // minus whichever box the dead run happened to end on. That is safe only because the
@@ -5902,7 +5906,7 @@ function startGame(daily = false) {
 function gameOver() {
   state.running = false; state.paused = false; releaseTrigger();
   forfeitPool(); state.tally = 0; updateScoreUI();   // item 48: unbanked is lost, banked is in the score already
-  state.mutator = null;   // death mid-mutator must not leak into the next run
+  state.mutator = null;   // death mid-mutator must not leak into the next run; the mood stays up behind the death card
   hideBossCard(true);     // dying mid-intro must not leave the card glowing behind the death card
   hideOverdriveBanner(true);   // item 47: same, for an OVERDRIVE announce still on screen
   state.choosing = false; upgradeEl.classList.add('hidden');
