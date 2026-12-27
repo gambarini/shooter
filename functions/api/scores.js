@@ -14,6 +14,10 @@
 //   GET  /api/scores?score=N    -> { top, total, rank, token }   (rank of score N)
 //   POST /api/scores {name,score,wave,token} -> { top, total, rank }  (rank of this run)
 //
+// Daily challenge (item 43): GET takes `day=YYYY-MM-DD` and POST takes `mode:'daily', day`.
+// Both then read and write that day's board (daily_runs) and never the all-time one. A GET
+// with a day mints no token: a run's token always comes from the plain GET at its start.
+//
 // This is a thin I/O shell: name sanitizing, payload validation and score
 // plausibility live in ../../lib/leaderboard-core.mjs (pure, and unit-tested by
 // lib/leaderboard-core.test.mjs under plain node).
@@ -32,7 +36,7 @@
 // the HMAC it replaces (that one was replayable by its own admission) and needs
 // no signing secret — so SCORE_SECRET is gone too.
 
-import { TOP_N, validateRun, plausibleRun } from '../../lib/leaderboard-core.mjs';
+import { TOP_N, validateRun, plausibleRun, isDay, dailyDayOf } from '../../lib/leaderboard-core.mjs';
 
 // Token lifetime. Issued at run START (index.html calls fetchRunToken() from
 // startGame(), not at page load), so it only has to outlast one run — generous so
@@ -91,15 +95,19 @@ function clientIp(req) {
 // The public board payload: top N + total, plus `rank` when a score is supplied.
 // Rank = (runs scoring strictly higher) + 1, so ties share a rank — identical to
 // the array-walking rankOf() this replaces. One batch = one round trip.
-async function readBoard(db, score) {
+// `day` picks that day's board; null is the all-time one. The table and the filter are
+// fixed strings here, and the day itself is only ever bound.
+async function readBoard(db, score, day = null) {
   const wantRank = Number.isFinite(score);
+  const from = day ? 'daily_runs where day = ?' : 'runs where 1';
+  const q = (sql, ...args) => db.prepare(sql).bind(...(day ? [day] : []), ...args);
   const stmts = [
     // `order by score desc, id asc` matches the runs_board index exactly, and the
     // id tiebreaker means equal scores rank by who got there first.
-    db.prepare('select name, score, wave from runs order by score desc, id asc limit ?').bind(TOP_N),
-    db.prepare('select count(*) as total from runs'),
+    q(`select name, score, wave from ${from} order by score desc, id asc limit ?`, TOP_N),
+    q(`select count(*) as total from ${from}`),
   ];
-  if (wantRank) stmts.push(db.prepare('select count(*) as above from runs where score > ?').bind(score));
+  if (wantRank) stmts.push(q(`select count(*) as above from ${from} and score > ?`, score));
 
   const res = await db.batch(stmts);
   const out = {
@@ -112,10 +120,14 @@ async function readBoard(db, score) {
 
 export async function onRequestGet({ request, env }) {
   const now = Date.now();
-  const raw = new URL(request.url).searchParams.get('score');
+  const params = new URL(request.url).searchParams;
+  const raw = params.get('score'), day = params.get('day');
   const score = raw == null ? NaN : Math.floor(Number(raw));
+  if (day !== null && !isDay(day)) return json({ error: 'invalid day' }, 400);
 
   try {
+    if (day !== null) return json(await readBoard(env.DB, score, day));
+
     // Reap expired tokens. Necessary because a token is only deleted when a run
     // actually submits: every abandoned run (page closed mid-game) leaves a row
     // nobody will ever consume. Doing it on GET keeps the table bounded without a
@@ -185,10 +197,15 @@ export async function onRequestPost({ request, env }) {
     // 4. Score-for-wave plausibility (well-formed but implausibly high).
     if (!plausibleRun(run.s, run.w)) return json({ error: 'implausible score' }, 422);
 
-    await env.DB.prepare('insert into runs (name, score, wave, created_at) values (?, ?, ?, ?)')
+    // 5. Which board: a daily run only counts on the day it was started (item 43).
+    const day = dailyDayOf(body, row.issued_at);
+    if (day === undefined) return json({ error: 'invalid day' }, 400);
+    if (day) await env.DB.prepare('insert into daily_runs (day, name, score, wave, created_at) values (?, ?, ?, ?, ?)')
+      .bind(day, run.n, run.s, run.w, now).run();
+    else await env.DB.prepare('insert into runs (name, score, wave, created_at) values (?, ?, ?, ?)')
       .bind(run.n, run.s, run.w, now).run();
 
-    return json(await readBoard(env.DB, run.s));
+    return json(await readBoard(env.DB, run.s, day));
   } catch (err) {
     return json({ error: 'leaderboard unavailable', detail: String(err?.message || err) }, 500);
   }

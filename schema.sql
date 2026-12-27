@@ -37,3 +37,16 @@ CREATE TABLE IF NOT EXISTS submit_tokens (
 -- Abandoned runs (page closed mid-game) leave tokens nobody will ever consume, so
 -- the GET path sweeps expired rows. This index keeps that sweep cheap.
 CREATE INDEX IF NOT EXISTS submit_tokens_expires ON submit_tokens (expires_at);
+
+-- Daily challenge runs (roadmap item 43). Their own table, not a column on `runs`: a daily
+-- score must never touch the all-time board, and a new table needs no migration here, where
+-- every statement is IF NOT EXISTS. `day` is the UTC date the run started, "YYYY-MM-DD".
+CREATE TABLE IF NOT EXISTS daily_runs (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  day        TEXT    NOT NULL,
+  name       TEXT    NOT NULL,
+  score      INTEGER NOT NULL,
+  wave       INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS daily_runs_board ON daily_runs (day, score DESC, id ASC);

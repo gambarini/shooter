@@ -247,6 +247,19 @@
     color:#05060c; background: linear-gradient(90deg,#00f0ff,#5cf0ff); border:none; padding:16px 46px;
     border-radius:10px; box-shadow:0 0 26px rgba(0,240,255,.6); transition: transform .1s, box-shadow .2s; }
   #startBtn:hover, #againBtn:hover, #titleBtn:hover { transform: scale(1.05); box-shadow:0 0 40px rgba(0,240,255,.9); }
+  /* Item 43 — the second way in: same row, quieter skin. */
+  #dailyBtn { pointer-events:auto; cursor:pointer; font:inherit; font-weight:800; letter-spacing:2px; font-size:14px;
+              color:#ffd76a; background:#120c02; border:1px solid rgba(255,200,60,.55); border-radius:10px; padding:16px 20px;
+              transition: transform .1s, box-shadow .2s; }
+  #dailyBtn:hover { transform:scale(1.05); box-shadow:0 0 26px rgba(255,200,60,.55); }
+  #dailyBtn:disabled { opacity:.45; cursor:wait; transform:none; box-shadow:none; }
+  #startRow { display:flex; gap:12px; justify-content:center; align-items:center; flex-wrap:wrap; }
+  #dailytag { display:none; font-style:normal; font-size:10px; letter-spacing:2px; color:#ffd76a; margin-top:3px; }
+  #dailytag.on { display:block; }
+  #boardTabs { display:flex; gap:8px; justify-content:center; margin:0 0 10px; }
+  .btab { pointer-events:auto; cursor:pointer; font:inherit; font-size:10px; font-weight:800; letter-spacing:2px; padding:8px 16px;
+          color:#7fa6b8; background:none; border:1px solid rgba(0,240,255,.25); border-radius:8px; }
+  .btab.on { color:#05060c; background:var(--neon); border-color:var(--neon); }
   #startBtn:disabled { opacity:.45; cursor:wait; transform:none; box-shadow:none; }
   /* Item 57 — secondary action next to RUN IT BACK. Same shape and hit box (touch
      parity with the primary CTA), quieter skin so the primary still reads first. */
@@ -506,7 +519,7 @@
   <div id="crosshair"><div class="dot"></div><div id="hitmark">✕</div></div>
   <div id="chargebar"><i></i></div>
   <div class="panel" id="score">SCORE<b>0</b><i id="odmul">&#9889; &times;1.5</i></div>
-  <div class="panel" id="wave">WAVE<b>1</b></div>
+  <div class="panel" id="wave">WAVE<b>1</b><i id="dailytag"></i></div>
   <div id="combo">COMBO x2</div>
   <div id="pickuptip"></div>
   <div id="odbanner"><div id="od-name">&#9889; OVERDRIVE</div><div id="od-sub"></div></div>
@@ -611,7 +624,7 @@
       <label class="srow">BLOOM <input id="setBloom" type="checkbox" checked><span class="val"></span></label>
       <label class="srow">SHOW FPS <input id="setFps" type="checkbox"><span class="val"></span></label>
     </div>
-    <div id="startRow"><button id="startBtn">► ENTER ARENA</button></div>
+    <div id="startRow"><button id="startBtn">► ENTER ARENA</button><button id="dailyBtn" title="One fixed run a day, the same for everyone">DAILY RUN</button></div>
   </div>
   <div class="card hidden" id="overCard">
     <h1 style="background:linear-gradient(90deg,#ff2e88,#ff8f5c);-webkit-background-clip:text;background-clip:text;">FLATLINED</h1>
@@ -634,6 +647,7 @@
       <div id="nameHint" style="display:none"></div>
     </div>
     <div id="overGlobal" style="display:none">
+      <div id="boardTabs"><button type="button" class="btab" data-tab="today">TODAY</button><button type="button" class="btab" data-tab="all">ALL TIME</button></div>
       <div id="overRank"></div>
       <table class="gboard" id="overBoard"><tbody></tbody></table>
     </div>
@@ -1780,6 +1794,26 @@ function applyLook(dx, dy) {
 }
 
 // ===========================================================================
+// Daily challenge rolls (item 43)
+// ===========================================================================
+// A daily run is the same run for everyone that UTC day. Every roll that shapes it asks
+// roll(kind, key) for a generator; a normal run gets Math.random back. Each kind and key has
+// its OWN stream rather than sharing one, because players do things in different orders: a
+// late kill or a second try at a spawn point must not shift what the next wave is made of.
+// Looks, particles, enemy drops and timings stay on Math.random.
+function mulberry32(a) {
+  return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+function hashSeed(str) {   // FNV-1a
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 0x01000193);
+  return h >>> 0;
+}
+const utcDay = () => new Date().toISOString().slice(0, 10);
+const roll = (kind, key) => state.daily ? mulberry32(hashSeed(`${state.daily}|${kind}|${key}`)) : Math.random;
+
+// ===========================================================================
 // Weapons
 // ===========================================================================
 const weapons = [
@@ -1851,22 +1885,23 @@ const upgradeEl = document.getElementById('upgrade');
 const upcardsEl = document.getElementById('upcards');
 const rerollBtn = document.getElementById('rerollBtn');
 const RARITY_ORDER = ['epic', 'rare', 'common'];
-function rollRarity() {
+function rollRarity(rnd) {
   const epicW = 5 + Math.min(10, state.wave);   // epics get likelier as the run goes on
-  const r = Math.random() * (70 + 25 + epicW);
+  const r = rnd() * (70 + 25 + epicW);
   return r < 70 ? 'common' : r < 95 ? 'rare' : 'epic';
 }
-function drawUpgradeChoices() {
+function drawUpgradeChoices(reroll = false) {
+  const rnd = roll('cards', state.wave + (reroll ? 'r' : ''));
   // `avail` (optional) hides one-shot upgrades the player already owns.
   const pool = UPGRADES.filter(u => !u.avail || u.avail());
   return Array.from({ length: 3 }, () => {
-    const want = rollRarity();
+    const want = rollRarity(rnd);
     // if the rolled tier is exhausted in the pool, downgrade (epic→rare→common), then take anything
     let candidates = [];
     for (let i = RARITY_ORDER.indexOf(want); i < RARITY_ORDER.length && !candidates.length; i++)
       candidates = pool.filter(u => u.rarity === RARITY_ORDER[i]);
     if (!candidates.length) candidates = pool;
-    const u = candidates[Math.floor(Math.random() * candidates.length)];
+    const u = candidates[Math.floor(rnd() * candidates.length)];
     pool.splice(pool.indexOf(u), 1);
     return u;
   });
@@ -1889,7 +1924,8 @@ function showUpgrades() { openChoice(drawUpgradeChoices(), 'WAVE CLEAR — CHOOS
 function showEvolutions() {
   const pool = EVOLUTIONS.filter(e => !mods[e.key]);
   if (!pool.length) return false;
-  while (pool.length > 2) pool.splice(Math.floor(Math.random() * pool.length), 1);
+  const rnd = roll('evolutions', state.wave);
+  while (pool.length > 2) pool.splice(Math.floor(rnd() * pool.length), 1);
   openChoice(pool, 'BOSS DOWN — EVOLVE A WEAPON', true);
   sfx.evolve();
   return true;
@@ -1897,7 +1933,7 @@ function showEvolutions() {
 function rerollUpgrades() {
   if (!state.choosing || state.rerolled || upgradeEl.classList.contains('evolve')) return;
   state.rerolled = true;
-  upgradeChoices = drawUpgradeChoices();
+  upgradeChoices = drawUpgradeChoices(true);
   renderUpgradeCards();
   sfx.reroll();
 }
@@ -2835,6 +2871,7 @@ function loadModels() {
     assets.settled = true;
     const b = document.getElementById('startBtn');
     b.disabled = false; b.textContent = '► ENTER ARENA';
+    document.getElementById('dailyBtn').disabled = false;
   });
 }
 
@@ -2939,26 +2976,28 @@ const ELITE_KINDS = Object.keys(ELITE_TINT);
 // ramping to 24% by wave 35. Below wave 20 this returns the original flat 0.08.
 const eliteChance = w => (odOn(w) ? 0.16 + 0.08 * odDepth(w) : 0.08);
 function spawnEnemy(wave) {
+  // The spot has its own stream: how many tries it takes depends on where the player stands.
+  const key = `${wave}.${state.toSpawn}`, rnd = roll('spawn', key), spot = roll('spot', key);
   let x, z, tries = 0;
   do {
-    const a = Math.random() * Math.PI * 2, r = ARENA - 6;
+    const a = spot() * Math.PI * 2, r = ARENA - 6;
     x = Math.cos(a) * r; z = Math.sin(a) * r; tries++;
   } while (Math.hypot(x - player.pos.x, z - player.pos.z) < 25 && tries < 12);
 
   // Mutator waves can force a single type: SWARM = all chasers, BULLET HELL = all shooters.
   const mut = state.mutator, forceT = mut ? mut.forceType : null;
-  const isShooter = forceT ? forceT === 'shooter' : wave >= 2 && Math.random() < Math.min(0.4, 0.12 + wave * 0.03);
-  const isExploder = !forceT && !isShooter && wave >= 3 && Math.random() < Math.min(0.28, 0.1 + wave * 0.02);
-  const isWasp = !forceT && !isShooter && !isExploder && wave >= 4 && Math.random() < Math.min(0.25, 0.08 + wave * 0.02);
-  const isBulwark = !forceT && !isShooter && !isExploder && !isWasp && wave >= 5 && Math.random() < Math.min(0.18, 0.05 + wave * 0.015);
-  const isSplitter = !forceT && !isShooter && !isExploder && !isWasp && !isBulwark && wave >= 4 && Math.random() < Math.min(0.22, 0.06 + wave * 0.02);
+  const isShooter = forceT ? forceT === 'shooter' : wave >= 2 && rnd() < Math.min(0.4, 0.12 + wave * 0.03);
+  const isExploder = !forceT && !isShooter && wave >= 3 && rnd() < Math.min(0.28, 0.1 + wave * 0.02);
+  const isWasp = !forceT && !isShooter && !isExploder && wave >= 4 && rnd() < Math.min(0.25, 0.08 + wave * 0.02);
+  const isBulwark = !forceT && !isShooter && !isExploder && !isWasp && wave >= 5 && rnd() < Math.min(0.18, 0.05 + wave * 0.015);
+  const isSplitter = !forceT && !isShooter && !isExploder && !isWasp && !isBulwark && wave >= 4 && rnd() < Math.min(0.22, 0.06 + wave * 0.02);
   const type = isShooter ? 'shooter' : isExploder ? 'exploder' : isWasp ? 'wasp' : isBulwark ? 'bulwark' : isSplitter ? 'splitter' : 'chaser';
-  const hue = isShooter ? 0xb04bff : isExploder ? 0x8aff3a : isWasp ? 0x3af0ff : isBulwark ? 0xff7a1a : isSplitter ? 0x1fffc3 : (Math.random() < 0.5 ? 0xff2e88 : 0xff8f3a);
-  const elite = wave >= 3 && Math.random() < eliteChance(wave) ? ELITE_KINDS[Math.floor(Math.random() * ELITE_KINDS.length)] : null;
+  const hue = isShooter ? 0xb04bff : isExploder ? 0x8aff3a : isWasp ? 0x3af0ff : isBulwark ? 0xff7a1a : isSplitter ? 0x1fffc3 : (rnd() < 0.5 ? 0xff2e88 : 0xff8f3a);
+  const elite = wave >= 3 && rnd() < eliteChance(wave) ? ELITE_KINDS[Math.floor(rnd() * ELITE_KINDS.length)] : null;
   const scale = elite ? 1.4 : 1;
   const tint = elite ? new THREE.Color(hue).lerp(new THREE.Color(ELITE_TINT[elite]), 0.6).getHex() : hue;
   const vis = ENEMY_VISUALS[type](tint, scale), mesh = vis.root;
-  const hoverH = WASP_HEIGHT + Math.random() * 3 - 1;   // each wasp picks a lane in ~6–9
+  const hoverH = WASP_HEIGHT + rnd() * 3 - 1;   // each wasp picks a lane in ~6–9
   mesh.position.set(x, isWasp ? hoverH : vis.restY * scale, z);
   if (isBulwark) mesh.rotation.y = Math.atan2(player.pos.x - x, player.pos.z - z);   // faces the player from frame one
   scene.add(mesh);
@@ -2973,19 +3012,19 @@ function spawnEnemy(wave) {
   enemies.push({
     mesh, vis, type, elite,
     hp, maxHp: hp,
-    speed: (isShooter ? 3.5 : isExploder ? 7.5 + Math.random() * 2 : isWasp ? 6 + Math.random() * 1.5 : isBulwark ? 2.0 : isSplitter ? 4.6 : 5.5 + Math.random() * 2.5) * boost * (elite === 'SWIFT' ? 1.6 : 1) * (mut ? mut.speedMul || 1 : 1),
+    speed: (isShooter ? 3.5 : isExploder ? 7.5 + rnd() * 2 : isWasp ? 6 + rnd() * 1.5 : isBulwark ? 2.0 : isSplitter ? 4.6 : 5.5 + rnd() * 2.5) * boost * (elite === 'SWIFT' ? 1.6 : 1) * (mut ? mut.speedMul || 1 : 1),
     radius: (isWasp ? 0.9 : isExploder ? 1.1 : isBulwark ? 1.6 : isSplitter ? 1.5 : 1.3) * scale, spin: Math.random() * 2 - 1, bob: Math.random() * Math.PI * 2,
     scoreVal: (isSplitter ? 150 : 100) * (elite ? 3 : 1),
-    color: tint, damageTimer: 0, fireCD: (1 + Math.random() * 2) * (mut ? mut.fireCDMul || 1 : 1), preferDist: 18 + Math.random() * 6,
+    color: tint, damageTimer: 0, fireCD: (1 + rnd() * 2) * (mut ? mut.fireCDMul || 1 : 1), preferDist: 18 + rnd() * 6,
     fuse: -1,
     // wasp state machine: orbit → telegraph → dive → climb → orbit
-    waspState: 'orbit', waspT: 4 + Math.random() * 2, hoverH,
-    orbitDir: Math.random() < 0.5 ? 1 : -1,
+    waspState: 'orbit', waspT: 4 + rnd() * 2, hoverH,
+    orbitDir: rnd() < 0.5 ? 1 : -1,
     orbitAngle: Math.atan2(z - player.pos.z, x - player.pos.x),
     diveDir: isWasp ? new THREE.Vector3() : null,
     // bulwark state machine: walk → windup → charge → stagger (shield down) → walk
     shieldUp: isBulwark,
-    bwState: 'walk', bwT: 3 + Math.random() * 2,
+    bwState: 'walk', bwT: 3 + rnd() * 2,
     chargeDir: isBulwark ? new THREE.Vector3() : null,
   });
   if (elite) flashTip('⚠ ELITE ' + elite, '#' + ELITE_TINT[elite].toString(16).padStart(6, '0'));
@@ -3089,9 +3128,9 @@ const ARTILLERY_NAMES = [
   ['SIEGEHOWL', 'RAIN OF ASH'], ['MORTARCH', 'SKYFALL BATTERY'], ['CINDERWORKS', 'GRID SHELLER'],
   ['DEADFALL-7', 'ARC BOMBARDIER'], ['EMBERLOOM', 'CRATER WRIGHT'], ['LAST TRAJECTORY', 'SIEGE CHORUS'],
 ];
-const pickBossName = kind => {
+const pickBossName = (kind, rnd) => {
   const pool = kind === 'artillery' ? ARTILLERY_NAMES : BOSS_NAMES;
-  return pool[Math.floor(Math.random() * pool.length)];
+  return pool[Math.floor(rnd() * pool.length)];
 };
 const BOSS_INTRO_T = 1.1;      // FOV punch window, real seconds
 const BOSS_CARD_T = 2.2;       // title card dwell before it fades
@@ -3131,11 +3170,12 @@ const ART_MINI_CD = 12, ART_MINI_CAP = 8;   // cap: a 12 s timer with no ceiling
 function spawnBoss(wave) {
   // Boss waves alternate: 5, 15, 25… melee; 10, 20, 30… ARTILLERY.
   const artillery = wave % 10 === 0;
-  const a = Math.random() * Math.PI * 2, r = ARENA - 8;
+  const rnd = roll('boss', wave);
+  const a = rnd() * Math.PI * 2, r = ARENA - 8;
   const x = Math.cos(a) * r, z = Math.sin(a) * r;
   const hue = artillery ? ART_HUE : 0xff2e88;
   const y = artillery ? ART_Y : 3.2;
-  const [bossName, bossSub] = pickBossName(artillery ? 'artillery' : 'melee');
+  const [bossName, bossSub] = pickBossName(artillery ? 'artillery' : 'melee', rnd);
   const vis = ENEMY_VISUALS[artillery ? 'artillery' : 'boss'](hue), mesh = vis.root;
   mesh.position.set(x, y, z);
   scene.add(mesh);
@@ -3215,14 +3255,15 @@ function spawnPickup(type, x, z) {
 }
 function spawnRandomPickup(forceType) {
   if (pickups.length >= 6) return;
+  const rnd = roll('pickup', state.pickupN++);
+  const type = forceType || (rnd() < 0.5 ? 'health' : 'ammo');
   let x, z, ok, tries = 0;
   do {
-    x = (Math.random() * 2 - 1) * (ARENA - 10); z = (Math.random() * 2 - 1) * (ARENA - 10);
+    x = (rnd() * 2 - 1) * (ARENA - 10); z = (rnd() * 2 - 1) * (ARENA - 10);
     ok = true;
     for (const o of obstacles) if (Math.abs(x - o.mesh.position.x) < o.hw + 2 && Math.abs(z - o.mesh.position.z) < o.hd + 2) ok = false;
     tries++;
   } while (!ok && tries < 20);
-  const type = forceType || (Math.random() < 0.5 ? 'health' : 'ammo');
   spawnPickup(type, x, z);
 }
 
@@ -3232,6 +3273,7 @@ function spawnRandomPickup(forceType) {
 const state = { running: false, paused: false, choosing: false, rerolled: false, score: 0, wave: 0, toSpawn: 0, spawnTimer: 0,
                 combo: 1, comboTimer: 0, betweenWaves: 0, pickupTimer: 8, shake: 0, time: 0, slowmo: 0, ult: 0, mutator: null,
                 charge: 0,   // item 40: RAILGUN charge, 0..1. Written only by setCharge()
+                daily: null, pickupN: 0,   // item 43: the UTC day of a daily run, else null; pickups dropped so far
                 beam: false, beamTick: 0, evoDue: false,   // item 42: setBeam() writes beam
                 // Item 82: the NEXT wave's mutator, rolled a gap early because the floor it
                 // owns has to rise before the wave starts. Lives on state so item 58's
@@ -3277,7 +3319,7 @@ function startWave(n) {
     // Item 82 — normally rolled one gap early by nextWaveCheck (the layout needs it while
     // the pillars are still down). The fallback covers a wave entered without a gap:
     // resetGame's wave 1, or __probe.fn.startWave(7).
-    const m = state.nextMutator || MUTATORS[Math.floor(Math.random() * MUTATORS.length)];
+    const m = state.nextMutator || MUTATORS[Math.floor(roll('mutator', n)() * MUTATORS.length)];
     state.mutator = m;
     state.toSpawn = Math.floor(state.toSpawn * (m.countMul || 1));
     if (m.infiniteAmmo) {
@@ -3342,7 +3384,7 @@ function nextWaveCheck() {
     // still reproduces the same cards it always did.
     const nx = state.wave + 1;
     state.nextMutator = (nx % 7 === 0 && nx % 5 !== 0)
-      ? MUTATORS[Math.floor(Math.random() * MUTATORS.length)] : null;
+      ? MUTATORS[Math.floor(roll('mutator', nx)() * MUTATORS.length)] : null;
     beginReconfigure(nx, state.nextMutator);
   }
 }
@@ -5185,7 +5227,7 @@ const submitMsg = document.getElementById('overSubmitMsg');
 let nameRowEditing = false;
 // The run being offered to the board, captured BY VALUE at gameOver: a restart can
 // land (and wipe `state` / `runToken`) while the player is still typing.
-let deathRun = { score: 0, wave: 0, token: null };
+let deathRun = { score: 0, wave: 0, token: null, day: null };
 // Single-use token guard. Set the moment a POST is in flight, consumed or waived,
 // so button + Enter + RUN IT BACK can never fire a second submit (which 403s).
 let submitConsumed = true;
@@ -5248,7 +5290,8 @@ async function fetchRunToken() {
 // serves the Cloudflare Pages Function against a real local D1 on :8788, so this
 // whole path — token fetch, POST, rank render — works with no deploy (item 52).
 // RELATIVE path only: the CSP is connect-src 'self', so it must be same-origin.
-async function submitScore(name, score, wave, token) {
+async function submitScore(name, run) {
+  const { score, wave, token, day } = run;
   if (submitConsumed) return;   // token is single-use: click + Enter must not race
   submitConsumed = true;
   submitNameBtn.disabled = true;
@@ -5259,19 +5302,21 @@ async function submitScore(name, score, wave, token) {
     const r = await fetch('/api/scores', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ name: name || 'ANON', score, wave, token }),
+      body: JSON.stringify({ name: name || 'ANON', score, wave, token, ...(day ? { mode: 'daily', day } : {}) }),
     });
     if (!r.ok) throw new Error('http ' + r.status);
     const data = await r.json();
+    if (!day) cacheBoard(data);   // item 54: freshest board, zero extra requests (the menu's is all-time)
+    if (run !== deathRun) return;   // a later death owns the card now
     submitNote.className = 'submitnote ok';
     submitMsg.textContent = `SCORE SUBMITTED AS ${name || 'ANON'}`;
     editNameBtn.style.display = '';
-    cacheBoard(data);   // item 54: freshest board, zero extra requests
     // The POST already carries {rank,total,top} — render the board with no 2nd
     // request. renderGlobalBoard reveals #overGlobal; leave it hidden on failure.
     boardFinal = true;
     renderGlobalBoard(data, name || 'ANON', score, wave);
   } catch {
+    if (run !== deathRun) return;
     submitNote.className = 'submitnote off';
     submitMsg.textContent = 'OFFLINE — SCORE NOT SUBMITTED';
     // Global section stays as the rank GET left it; the local recap is untouched.
@@ -5286,13 +5331,14 @@ async function submitScore(name, score, wave, token) {
 // `runToken` would replace the run's own token with one issued just now, and the
 // POST would then trip MIN_RUN_MS ("run too short") for anyone who types fast.
 // The orphan row is bounded and self-reaping (expired tokens are deleted on GET).
-async function fetchDeathRank(score, wave) {
+async function fetchDeathRank(run) {
+  const { score, wave, day } = run;
   try {
-    const r = await fetch('/api/scores?score=' + score);
+    const r = await fetch('/api/scores?score=' + score + (day ? '&day=' + day : ''));
     if (!r.ok) return;            // `make serve` 404s with an HTML body — never .json() it
     const data = await r.json();
-    cacheBoard(data);             // item 54: freshest board, zero extra requests
-    if (boardFinal) return;       // a POST already drew the you-row; don't undo it
+    if (!day) cacheBoard(data);   // item 54: freshest board, zero extra requests
+    if (boardFinal || run !== deathRun) return;       // a POST already drew the you-row; don't undo it
     // total+1 counts this run as if it were already in: the headline then reads
     // identically before and after SUBMIT instead of ticking up by one, and an
     // empty board still correctly hits renderGlobalBoard's "BE THE FIRST" branch.
@@ -5303,8 +5349,9 @@ async function fetchDeathRank(score, wave) {
 // Death-screen submit UI. Called from gameOver() with the run passed BY VALUE, and
 // responsible for resetting every scrap of the previous death's state — this is
 // what keeps a second run in the same session behaving like the first.
-function presentDeathSubmit(score, wave, token) {
-  deathRun = { score, wave, token };
+function presentDeathSubmit(score, wave, token, day) {
+  deathRun = { score, wave, token, day };
+  boards = {}; boardTab = day ? 'today' : 'all';
   submitConsumed = false;
   boardFinal = false;
   nameRowEditing = false;
@@ -5321,7 +5368,7 @@ function presentDeathSubmit(score, wave, token) {
     // Returning player: submit straight away, exactly as before item 55. Its POST
     // response draws the board, so no separate rank GET (and no second token row).
     nameRow.style.display = 'none';
-    submitScore(playerName, score, wave, token);
+    submitScore(playerName, deathRun);
   } else {
     // First-timer: nothing is POSTed until they act.
     nameRow.style.display = '';
@@ -5331,7 +5378,7 @@ function presentDeathSubmit(score, wave, token) {
     // No autofocus on touch — it throws the on-screen keyboard over the recap.
     if (!isTouch) handleInput.focus();
     revealNameRow();   // after focus, so this scroll has the last word (item 70)
-    fetchDeathRank(score, wave);
+    fetchDeathRank(deathRun);
   }
 }
 
@@ -5342,7 +5389,7 @@ function submitTypedName() {
   const name = handleInput.value.trim();
   if (!name) return;                       // empty field = SKIP semantics
   playerName = name; saveName();           // first-time flow persists on SUBMIT only
-  submitScore(name, deathRun.score, deathRun.wave, deathRun.token);
+  submitScore(name, deathRun);
 }
 submitNameBtn.addEventListener('click', submitTypedName);
 handleInput.addEventListener('keydown', e => {
@@ -5372,31 +5419,49 @@ editNameBtn.addEventListener('click', () => {
 // Render the "You ranked #N of M" line + neon top-10 table from a POST response.
 // Bails (section stays hidden) if the payload is missing the fields it needs, so
 // a malformed 200 degrades exactly like a network failure.
+//
+// Item 43 — two boards share the section. This draws the one the run belongs to; the other
+// tab is fetched the first time it is opened, and says nothing about the run.
+let boards = {}, boardTab = 'all';   // boards[tab] = { data, name, score, wave }
 function renderGlobalBoard(data, name, score, wave) {
-  const global = document.getElementById('overGlobal');
-  const rankEl = document.getElementById('overRank');
-  const body = document.querySelector('#overBoard tbody');
-  const top = data && Array.isArray(data.top) ? data.top : null;
-  const total = data && Number.isFinite(data.total) ? data.total : null;
-  if (!top || total == null) return;   // unusable payload — keep it hidden
-
-  // Headline. total<=1 means this run is the only entry: "be the first".
-  if (total <= 1) {
-    rankEl.className = 'first';
-    rankEl.innerHTML = 'BE THE FIRST — <b>#1</b>!';
-  } else {
-    rankEl.className = '';
-    const rank = Number.isFinite(data.rank) ? data.rank : '—';
-    rankEl.innerHTML = `YOU RANKED <b>#${rank}</b> OF <b>${total}</b> WORLDWIDE`;
-  }
-
-  body.innerHTML = BOARD_HEAD + boardRows(top, name, score, wave);
-  global.style.display = '';
+  const ok = data && Array.isArray(data.top) && Number.isFinite(data.total);
+  if (!ok) return;   // unusable payload — keep it hidden
+  const own = deathRun.day ? 'today' : 'all';
+  boards[own] = { data, name, score, wave };
+  drawBoard();
+  document.getElementById('overGlobal').style.display = '';
   // The board is the one thing that grows the card AFTER the row is shown — a
   // first-timer's rank GET resolves while they are reading. No-op for a returning
   // player and once submitted — the row is hidden in both cases (item 70).
   revealNameRow();
 }
+function drawBoard(note) {
+  const rankEl = document.getElementById('overRank'), body = document.querySelector('#overBoard tbody');
+  const today = boardTab === 'today', own = today === !!deathRun.day, b = boards[boardTab];
+  document.querySelectorAll('.btab').forEach(t => t.classList.toggle('on', t.dataset.tab === boardTab));
+  rankEl.className = '';
+  if (!b) { rankEl.textContent = note || 'LOADING…'; body.innerHTML = ''; return; }
+  const { top, total, rank } = b.data;
+  // Headline. total<=1 on the run's own board means it is the only entry: "be the first".
+  if (!own) rankEl.textContent = !total ? (today ? 'NO DAILY RUNS YET TODAY' : 'NO RUNS YET') : today ? 'TOP DAILY RUNS TODAY' : 'TOP RUNS OF ALL TIME';
+  else if (total <= 1) { rankEl.className = 'first'; rankEl.innerHTML = 'BE THE FIRST — <b>#1</b>!'; }
+  else rankEl.innerHTML = `YOU RANKED <b>#${Number.isFinite(rank) ? rank : '—'}</b> OF <b>${total}</b> ${today ? 'TODAY' : 'WORLDWIDE'}`;
+  body.innerHTML = top.length ? BOARD_HEAD + boardRows(top, b.name, b.score, b.wave) : '';
+}
+async function openBoardTab(tab) {
+  boardTab = tab; drawBoard();
+  if (boards[tab]) return;
+  const run = deathRun;
+  let data = null;
+  try {
+    const r = await fetch('/api/scores' + (tab === 'today' ? '?day=' + (run.day || utcDay()) : ''));
+    if (r.ok) data = await r.json();
+  } catch {}
+  if (run !== deathRun) return;
+  if (data && Array.isArray(data.top) && Number.isFinite(data.total)) boards[tab] = { data, name: null, score: 0, wave: 0 };
+  if (boardTab === tab) drawBoard('BOARD UNAVAILABLE');
+}
+document.querySelectorAll('.btab').forEach(b => b.addEventListener('click', () => openBoardTab(b.dataset.tab)));
 
 // Shared by the death screen and the title screen's attract loop (item 54).
 // Highlight the player's own row: first entry matching this run by name+score+wave
@@ -5517,7 +5582,7 @@ function resetGame() {
   // player is parked at (0, EYE, 30) forty lines up, before this runs. The `arena`
   // scenario resets from SCATTER's centre block precisely so that ordering is a check
   // rather than a comment.
-  state.evoDue = false; state.beamTick = 0;
+  state.evoDue = false; state.beamTick = 0; state.pickupN = 0; setDaily(null);
   state.nextMutator = null; snapLayout(1, null);
   setMood(1, true);   // item 28: snap arena mood back to the wave-1 baseline on restart
   resetEnv();         // item 31: settle trims/caps/dust glitch state to idle
@@ -5553,11 +5618,17 @@ function resetGame() {
   updateScoreUI(); updateHealthUI(); updateWeaponUI();
 }
 
-function startGame() {
+function setDaily(day) {
+  state.daily = day;
+  const tag = document.getElementById('dailytag');
+  tag.classList.toggle('on', !!day); tag.textContent = day ? `DAILY ${day.slice(5)}` : '';
+}
+function startGame(daily = false) {
   if (!assets.settled) return;   // item 102: the run waits on the model load (the button says LOADING)
   initAudio();
   if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
   resetGame();
+  if (daily) setDaily(utcDay());
   fetchRunToken();   // item 39: grab a fresh submit token for this run (fire-and-forget)
   overlay.classList.add('hidden');
   state.running = true; state.paused = false;
@@ -5602,7 +5673,7 @@ function gameOver() {
   saveMedals();
   hideMedalToast(true);
   renderMedalGrid();
-  const isNewBest = state.score > bestScore;
+  const isNewBest = !state.daily && state.score > bestScore;   // item 43: BEST is a normal run's record
   if (isNewBest) { bestScore = state.score; try { localStorage.setItem(BEST_KEY, bestScore); } catch {} renderBest(); }
   document.getElementById('finalScore').textContent = state.score;
   document.querySelector('#overBest b').textContent = bestScore;
@@ -5613,19 +5684,21 @@ function gameOver() {
   // Fire-and-forget: pass the final stats AND this run's token by value so the
   // async resolution can't read post-reset state. Never awaited — the card is
   // already rendered, and a first-timer may sit here typing for a while.
-  presentDeathSubmit(state.score, state.wave, runToken);
+  presentDeathSubmit(state.score, state.wave, runToken, state.daily);
 }
 
-document.getElementById('startBtn').addEventListener('click', startGame);
+document.getElementById('startBtn').addEventListener('click', () => startGame());
+document.getElementById('dailyBtn').addEventListener('click', () => startGame(true));
 // Item 102 — ENTER ARENA reads LOADING until the models settle (see "glTF models").
-{ const b = document.getElementById('startBtn'); b.disabled = true; b.textContent = 'LOADING…'; }
+{ const b = document.getElementById('startBtn'); b.disabled = true; b.textContent = 'LOADING…'; document.getElementById('dailyBtn').disabled = true; }
 loadModels();
 document.getElementById('againBtn').addEventListener('click', () => {
   // A first-timer who typed a name but never hit SUBMIT would otherwise lose the
   // run: submit it first (no-op in every other case), then restart. Safe because
   // the POST body is built synchronously from values captured at gameOver.
   submitTypedName();
-  overCard.classList.add('hidden'); startCard.classList.remove('hidden'); startGame();
+  overCard.classList.add('hidden'); startCard.classList.remove('hidden');
+  startGame(!!state.daily);   // the same kind of run again; past midnight, the new day's
 });
 // Item 57: the title screen was unreachable after the first run without a reload,
 // so item 54's attract loop only ever ran once per session. Tear the run down HERE
